@@ -1,4 +1,5 @@
-# Carte de tableau de bord (Lovelace) : Modifier le tableau de bord > Ajouter une carte > Manuel.
+# Variante SANS la carte personnalisée « SimAway » (qui, elle, s'ajoute directement depuis
+# « Ajouter une carte »). À coller via : Modifier le tableau de bord > Ajouter une carte > Manuel.
 # Adaptez les entity_id si votre installation est en anglais (ex. switch.simulateur_de_presence_presence_simulation).
 type: vertical-stack
 cards:
@@ -12,6 +13,7 @@ cards:
       - entity: sensor.simulateur_de_presence_etat
       - entity: sensor.simulateur_de_presence_prochaine_action
         format: relative
+      - entity: sensor.simulateur_de_presence_prochaine_action_detail
       - entity: datetime.simulateur_de_presence_demarrage_programme
         name: Démarrer à…
       - entity: switch.simulateur_de_presence_mode_test_accelere
@@ -23,9 +25,7 @@ cards:
       {% if is_state(s, 'test') %}🧪 **Test en cours** – heure simulée :
       {{ state_attr(s, 'simulated_time') }} (×{{ state_attr(s, 'test_speed') | int }}){% endif %}
       {% for a in state_attr(s, 'upcoming') or [] %}
-      - `{{ a.when }}` **{{ a.area or 'Sans pièce' }}** · {{ state_attr(a.entity_id, 'friendly_name') or a.entity_id }}
-        → {{ {'turn_on': 'allumer', 'turn_off': 'éteindre', 'open_cover': 'ouvrir', 'close_cover': 'fermer'}[a.action] }}
-        _({{ a.reason }})_
+      - {{ a.description }}
       {% else %}
       Aucune action programmée.
       {% endfor %}

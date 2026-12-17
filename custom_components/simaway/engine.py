@@ -85,6 +85,15 @@ def _parse_time(value: str | time) -> time:
     return time.fromisoformat(value)
 
 
+VERBS = {"turn_on": "Allumer", "turn_off": "Éteindre", "open_cover": "Ouvrir", "close_cover": "Fermer"}
+ICONS = {"light": "💡", "cover": "🪟", "switch": "🔌", "input_boolean": "🔌", "fan": "🌀"}
+DAYS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
+
+
+def format_day(day: date) -> str:
+    return f"{DAYS[day.weekday()]} {day:%d/%m}"
+
+
 def area_name(hass: HomeAssistant, entity_id: str) -> str:
     """Nom de la pièce d'une entité (via l'entité ou son appareil)."""
     area_id = None
@@ -541,21 +550,50 @@ class SimawayEngine:
         start = start or dt_util.utcnow()
         return self.plan_window(start, start + timedelta(hours=hours))
 
+    def entity_name(self, entity_id: str) -> str:
+        state = self.hass.states.get(entity_id)
+        return state.name if state else entity_id
+
+    def display_time(self, action: Action) -> datetime:
+        """Heure « affichée » : en test, l'heure simulée d'origine."""
+        if self.state == STATE_TEST and self.test_info:
+            action = self.test_info["original"].get(id(action), action)
+        return dt_util.as_local(action.when)
+
+    def describe(self, action: Action, with_time: bool = True) -> str:
+        """Ex. « HH:MM · Allumer Lumière cuisine (Cuisine, dîner) »."""
+        text = (
+            f"{VERBS[action.service]} {self.entity_name(action.entity_id)} "
+            f"({action.area or 'sans pièce'}, {action.reason})"
+        )
+        if not with_time:
+            return text
+        prefix = "simulé " if self.state == STATE_TEST else ""
+        return f"{prefix}{self.display_time(action):%H:%M} · {text}"
+
+    def action_info(self, action: Action) -> dict[str, Any]:
+        local = dt_util.as_local(action.when)
+        return {
+            **action.as_dict(),
+            "name": self.entity_name(action.entity_id),
+            "day": format_day(local.date()),
+            "time": f"{local:%H:%M}",
+            "icon": ICONS.get(action.domain, "•"),
+            "verb": VERBS[action.service],
+            "description": self.describe(action, with_time=False),
+        }
+
     def format_preview(self, actions: list[Action]) -> str:
-        icons = {"light": "💡", "cover": "🪟", "switch": "🔌", "input_boolean": "🔌"}
         lines: list[str] = []
         current_day = None
         for action in actions:
-            local = dt_util.as_local(action.when)
-            if local.date() != current_day:
-                current_day = local.date()
-                lines.append(f"\n**{local:%A %d/%m}**")
-            state = self.hass.states.get(action.entity_id)
-            name = state.name if state else action.entity_id
-            verb = {"turn_on": "ON", "turn_off": "off", "open_cover": "ouvre", "close_cover": "ferme"}[action.service]
+            info = self.action_info(action)
+            if info["day"] != current_day:
+                current_day = info["day"]
+                lines.append(f"\n**{current_day.capitalize()}**")
             lines.append(
-                f"- `{local:%H:%M}` {icons.get(action.domain, '•')} **{action.area or 'Sans pièce'}** · "
-                f"{name} → {verb} _({action.reason})_"
+                f"- `{info['time']}` {info['icon']} **{action.area or 'Sans pièce'}** · "
+                f"{info['verb']} {info['name']} _({action.reason})_"
             )
         return "\n".join(lines) if lines else "Aucune action prévue."
 

@@ -1,12 +1,20 @@
 {
   "config": {
-    "abort": { "single_instance_allowed": "Le simulateur de présence est déjà configuré. Utilisez « Configurer » pour le modifier." },
-    "error": { "no_devices": "Sélectionnez au moins un appareil." },
+    "abort": {
+      "single_instance_allowed": "Le simulateur de présence est déjà configuré. Utilisez « Configurer » pour le modifier."
+    },
+    "error": {
+      "no_devices": "Sélectionnez au moins un appareil."
+    },
     "step": {
       "devices": {
         "title": "Appareils à inclure",
         "description": "Choisissez les appareils que le simulateur pourra piloter. Les pièces (zones) définies dans Home Assistant servent à coordonner la simulation.",
-        "data": { "lights": "Lumières", "covers": "Volets", "switches": "Prises / interrupteurs" }
+        "data": {
+          "lights": "Lumières",
+          "covers": "Volets",
+          "switches": "Prises / interrupteurs"
+        }
       },
       "rooms": {
         "title": "Rôle des pièces",
@@ -42,12 +50,18 @@
     }
   },
   "options": {
-    "error": { "no_devices": "Sélectionnez au moins un appareil." },
+    "error": {
+      "no_devices": "Sélectionnez au moins un appareil."
+    },
     "step": {
       "devices": {
         "title": "Appareils à inclure",
         "description": "Choisissez les appareils que le simulateur pourra piloter.",
-        "data": { "lights": "Lumières", "covers": "Volets", "switches": "Prises / interrupteurs" }
+        "data": {
+          "lights": "Lumières",
+          "covers": "Volets",
+          "switches": "Prises / interrupteurs"
+        }
       },
       "rooms": {
         "title": "Rôle des pièces",
@@ -93,53 +107,105 @@
       }
     },
     "period": {
-      "options": { "evening": "Soirée", "morning": "Matin", "full_day": "Journée complète" }
+      "options": {
+        "evening": "Soirée",
+        "morning": "Matin",
+        "full_day": "Journée complète"
+      }
     }
   },
   "entity": {
     "switch": {
-      "simulation": { "name": "Simulation de présence" },
-      "test_mode": { "name": "Mode test (accéléré)" }
+      "simulation": {
+        "name": "Simulation de présence"
+      },
+      "test_mode": {
+        "name": "Mode test (accéléré)"
+      }
     },
     "sensor": {
       "status": {
         "name": "État",
-        "state": { "off": "Arrêtée", "scheduled": "Programmée", "active": "En cours", "test": "Test en cours" }
+        "state": {
+          "off": "Arrêtée",
+          "scheduled": "Programmée",
+          "active": "En cours",
+          "test": "Test en cours"
+        }
       },
-      "next_action": { "name": "Prochaine action" }
+      "next_action": {
+        "name": "Prochaine action"
+      },
+      "next_action_description": {
+        "name": "Prochaine action (détail)"
+      }
     },
-    "button": { "preview": { "name": "Aperçu du planning" } },
-    "datetime": { "scheduled_start": { "name": "Démarrage programmé" } }
+    "button": {
+      "preview": {
+        "name": "Aperçu du planning"
+      }
+    },
+    "datetime": {
+      "scheduled_start": {
+        "name": "Démarrage programmé"
+      }
+    }
   },
   "services": {
     "start": {
       "name": "Démarrer la simulation",
       "description": "Démarre la simulation maintenant, ou la programme (heure précise ou délai).",
       "fields": {
-        "start_at": { "name": "Démarrer à", "description": "Date et heure de démarrage." },
-        "delay": { "name": "Délai", "description": "Démarrer dans X minutes." }
+        "start_at": {
+          "name": "Démarrer à",
+          "description": "Date et heure de démarrage."
+        },
+        "delay": {
+          "name": "Délai",
+          "description": "Démarrer dans X minutes."
+        }
       }
     },
     "stop": {
       "name": "Arrêter la simulation",
       "description": "Arrête la simulation ou le test et annule toute programmation.",
-      "fields": { "restore": { "name": "Restaurer", "description": "Remettre les appareils dans leur état d'avant la simulation." } }
+      "fields": {
+        "restore": {
+          "name": "Restaurer",
+          "description": "Remettre les appareils dans leur état d'avant la simulation."
+        }
+      }
     },
     "test": {
       "name": "Tester la simulation",
       "description": "Rejoue le planning du jour en accéléré puis restaure l'état initial.",
       "fields": {
-        "period": { "name": "Période", "description": "Partie de la journée à rejouer." },
-        "speed": { "name": "Accélération", "description": "30 = 1 heure simulée en 2 minutes." },
-        "dry_run": { "name": "À blanc", "description": "N'actionne aucun appareil, écrit seulement dans le journal." }
+        "period": {
+          "name": "Période",
+          "description": "Partie de la journée à rejouer."
+        },
+        "speed": {
+          "name": "Accélération",
+          "description": "30 = 1 heure simulée en 2 minutes."
+        },
+        "dry_run": {
+          "name": "À blanc",
+          "description": "N'actionne aucun appareil, écrit seulement dans le journal."
+        }
       }
     },
     "preview": {
       "name": "Aperçu du planning",
       "description": "Calcule le planning à venir (et l'affiche dans une notification).",
       "fields": {
-        "hours": { "name": "Heures", "description": "Durée de l'aperçu." },
-        "notify": { "name": "Notification", "description": "Afficher le planning dans une notification." }
+        "hours": {
+          "name": "Heures",
+          "description": "Durée de l'aperçu."
+        },
+        "notify": {
+          "name": "Notification",
+          "description": "Afficher le planning dans une notification."
+        }
       }
     }
   }

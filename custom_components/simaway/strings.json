@@ -1,12 +1,20 @@
 {
   "config": {
-    "abort": { "single_instance_allowed": "The presence simulator is already configured. Use \"Configure\" to change it." },
-    "error": { "no_devices": "Select at least one device." },
+    "abort": {
+      "single_instance_allowed": "The presence simulator is already configured. Use \"Configure\" to change it."
+    },
+    "error": {
+      "no_devices": "Select at least one device."
+    },
     "step": {
       "devices": {
         "title": "Devices to include",
         "description": "Choose the devices the simulator may control. Home Assistant areas are used to coordinate the simulation room by room.",
-        "data": { "lights": "Lights", "covers": "Covers / shutters", "switches": "Plugs / switches" }
+        "data": {
+          "lights": "Lights",
+          "covers": "Covers / shutters",
+          "switches": "Plugs / switches"
+        }
       },
       "rooms": {
         "title": "Room roles",
@@ -42,12 +50,18 @@
     }
   },
   "options": {
-    "error": { "no_devices": "Select at least one device." },
+    "error": {
+      "no_devices": "Select at least one device."
+    },
     "step": {
       "devices": {
         "title": "Devices to include",
         "description": "Choose the devices the simulator may control.",
-        "data": { "lights": "Lights", "covers": "Covers / shutters", "switches": "Plugs / switches" }
+        "data": {
+          "lights": "Lights",
+          "covers": "Covers / shutters",
+          "switches": "Plugs / switches"
+        }
       },
       "rooms": {
         "title": "Room roles",
@@ -93,53 +107,105 @@
       }
     },
     "period": {
-      "options": { "evening": "Evening", "morning": "Morning", "full_day": "Full day" }
+      "options": {
+        "evening": "Evening",
+        "morning": "Morning",
+        "full_day": "Full day"
+      }
     }
   },
   "entity": {
     "switch": {
-      "simulation": { "name": "Presence simulation" },
-      "test_mode": { "name": "Test mode (accelerated)" }
+      "simulation": {
+        "name": "Presence simulation"
+      },
+      "test_mode": {
+        "name": "Test mode (accelerated)"
+      }
     },
     "sensor": {
       "status": {
         "name": "Status",
-        "state": { "off": "Off", "scheduled": "Scheduled", "active": "Running", "test": "Test running" }
+        "state": {
+          "off": "Off",
+          "scheduled": "Scheduled",
+          "active": "Running",
+          "test": "Test running"
+        }
       },
-      "next_action": { "name": "Next action" }
+      "next_action": {
+        "name": "Next action"
+      },
+      "next_action_description": {
+        "name": "Next action (details)"
+      }
     },
-    "button": { "preview": { "name": "Preview schedule" } },
-    "datetime": { "scheduled_start": { "name": "Scheduled start" } }
+    "button": {
+      "preview": {
+        "name": "Preview schedule"
+      }
+    },
+    "datetime": {
+      "scheduled_start": {
+        "name": "Scheduled start"
+      }
+    }
   },
   "services": {
     "start": {
       "name": "Start simulation",
       "description": "Start the simulation now, or schedule it (at a given time or after a delay).",
       "fields": {
-        "start_at": { "name": "Start at", "description": "Start date and time." },
-        "delay": { "name": "Delay", "description": "Start in X minutes." }
+        "start_at": {
+          "name": "Start at",
+          "description": "Start date and time."
+        },
+        "delay": {
+          "name": "Delay",
+          "description": "Start in X minutes."
+        }
       }
     },
     "stop": {
       "name": "Stop simulation",
       "description": "Stop the simulation or the test and cancel any scheduled start.",
-      "fields": { "restore": { "name": "Restore", "description": "Put devices back in their pre-simulation state." } }
+      "fields": {
+        "restore": {
+          "name": "Restore",
+          "description": "Put devices back in their pre-simulation state."
+        }
+      }
     },
     "test": {
       "name": "Test simulation",
       "description": "Replay today's schedule at high speed, then restore the initial state.",
       "fields": {
-        "period": { "name": "Period", "description": "Part of the day to replay." },
-        "speed": { "name": "Speed-up", "description": "30 = one simulated hour in 2 minutes." },
-        "dry_run": { "name": "Dry run", "description": "Don't control any device, only write to the logbook." }
+        "period": {
+          "name": "Period",
+          "description": "Part of the day to replay."
+        },
+        "speed": {
+          "name": "Speed-up",
+          "description": "30 = one simulated hour in 2 minutes."
+        },
+        "dry_run": {
+          "name": "Dry run",
+          "description": "Don't control any device, only write to the logbook."
+        }
       }
     },
     "preview": {
       "name": "Preview schedule",
       "description": "Compute the upcoming schedule (and show it in a notification).",
       "fields": {
-        "hours": { "name": "Hours", "description": "Preview duration." },
-        "notify": { "name": "Notify", "description": "Show the schedule in a notification." }
+        "hours": {
+          "name": "Hours",
+          "description": "Preview duration."
+        },
+        "notify": {
+          "name": "Notify",
+          "description": "Show the schedule in a notification."
+        }
       }
     }
   }

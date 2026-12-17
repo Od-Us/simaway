@@ -70,9 +70,31 @@ Le planning est **déterministe pour une journée donnée** : l'aperçu correspo
 | `switch` **Mode test (accéléré)** | Rejoue le planning du jour en accéléré, puis restaure l'état des appareils. |
 | `button` **Aperçu du planning** | Affiche les 24 prochaines heures dans une notification. |
 | `sensor` **État** | `off` / `scheduled` / `active` / `test`, avec les 10 prochaines actions en attributs (et l'heure simulée pendant un test). |
-| `sensor` **Prochaine action** | Horodatage de la prochaine action. |
+| `sensor` **Prochaine action** | Horodatage de la prochaine action, avec sa description en attribut. |
+| `sensor` **Prochaine action (détail)** | Description lisible, ex. `HH:MM · Allumer Lumière cuisine (Cuisine, dîner)`. |
 
-Une carte de tableau de bord prête à l'emploi est fournie dans
+> Le bouton *Aperçu du planning* crée une notification (🔔 en bas de la barre
+> latérale). Pour voir l'aperçu directement à l'écran, utilisez la carte ci-dessous.
+
+### Carte du tableau de bord
+
+L'intégration installe automatiquement une carte **SimAway – Simulateur de présence** :
+*Modifier le tableau de bord → Ajouter une carte*, puis cherchez **SimAway**
+(après l'installation ou une mise à jour, rechargez la page du navigateur, voire videz son cache).
+
+Elle permet de démarrer / arrêter, de programmer le départ, de lancer un test
+(période, vitesse, à blanc), d'afficher la prochaine action en clair et
+l'**aperçu du planning des 24 h directement dans la carte**.
+
+```yaml
+type: custom:simaway-card
+title: Simulateur de présence   # facultatif
+show_schedule: true             # facultatif
+show_test: true                 # facultatif
+show_preview: true              # facultatif
+```
+
+Une variante en cartes standard (sans carte personnalisée) est fournie dans
 [`examples/dashboard_card.yaml`](examples/dashboard_card.yaml).
 
 ### Déclencher
@@ -123,4 +145,5 @@ pytest
 ```
 
 `planner.py` (génération du planning) est indépendant de Home Assistant ;
-`engine.py` gère l'exécution (minuteries, rattrapage, test accéléré, présence, sauvegarde).
+`engine.py` gère l'exécution (minuteries, rattrapage, test accéléré, présence, sauvegarde) ;
+`frontend/simaway-card.js` est la carte du tableau de bord (JavaScript sans dépendance).

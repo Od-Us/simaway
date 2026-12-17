@@ -203,3 +203,37 @@ async def test_options_flow(hass: HomeAssistant, setup):
     assert result["type"] == "create_entry"
     await hass.async_block_till_done()
     assert entry.options["lights"] == ["light.salon"] and entry.options["jitter"] == 5
+
+
+async def test_next_action_description(hass: HomeAssistant, setup):
+    assert hass.states.get("sensor.simulateur_de_presence_next_action_details").state == "Aucune action prévue"
+    await hass.services.async_call(DOMAIN, "start", {}, blocking=True)
+    desc = hass.states.get("sensor.simulateur_de_presence_next_action_details").state
+    nxt = hass.states.get("sensor.simulateur_de_presence_next_action")
+    assert nxt.attributes["description"] == desc
+    # ex. « 17:06 · Fermer salon (Salon, fermeture des volets) »
+    assert " · " in desc and any(v in desc for v in ("Allumer", "Éteindre", "Ouvrir", "Fermer"))
+
+
+async def test_preview_response_is_descriptive(hass: HomeAssistant, setup):
+    result = await hass.services.async_call(
+        DOMAIN, "preview", {"hours": 24, "notify": False}, blocking=True, return_response=True
+    )
+    first = result["actions"][0]
+    assert {"time", "day", "name", "verb", "icon", "description"} <= first.keys()
+    assert first["day"].split()[0] in ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
+
+
+async def test_card_is_registered(hass: HomeAssistant, hass_client):
+    from homeassistant.components.frontend import DATA_EXTRA_MODULE_URL
+
+    assert await async_setup_component(hass, "frontend", {})
+    entry = MockConfigEntry(domain=DOMAIN, options=OPTIONS)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert any("/simaway/simaway-card.js" in url for url in hass.data[DATA_EXTRA_MODULE_URL].urls)
+    client = await hass_client()
+    resp = await client.get("/simaway/simaway-card.js")
+    assert resp.status == 200
+    assert "customElements.define(\"simaway-card\"" in await resp.text()

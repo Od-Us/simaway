@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
+from pathlib import Path
 
 import voluptuous as vol
 
@@ -12,6 +13,7 @@ from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, Supp
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
+from homeassistant.loader import async_get_integration
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -26,6 +28,8 @@ from .const import (
 from .engine import SimawayEngine
 
 type SimawayConfigEntry = ConfigEntry[SimawayEngine]
+
+CARD_URL = f"/{DOMAIN}/simaway-card.js"
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -58,8 +62,22 @@ def _engine(hass: HomeAssistant) -> SimawayEngine:
     raise HomeAssistantError("Le simulateur de présence n'est pas configuré")
 
 
+async def _async_register_card(hass: HomeAssistant) -> None:
+    """Sert la carte et la charge dans le frontend (visible dans « Ajouter une carte »)."""
+    if hass.http is None or "frontend" not in hass.config.components:
+        return
+    from homeassistant.components.frontend import add_extra_js_url
+    from homeassistant.components.http import StaticPathConfig
+
+    path = Path(__file__).parent / "frontend" / "simaway-card.js"
+    await hass.http.async_register_static_paths([StaticPathConfig(CARD_URL, str(path), cache_headers=False)])
+    integration = await async_get_integration(hass, DOMAIN)
+    add_extra_js_url(hass, f"{CARD_URL}?v={integration.version}")
+
+
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Enregistre les services."""
+    """Enregistre les services et la carte du tableau de bord."""
+    await _async_register_card(hass)
 
     async def start(call: ServiceCall) -> None:
         start_at = call.data.get("start_at")
@@ -87,7 +105,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
                 f"Planning du simulateur ({call.data['hours']} h)",
                 f"{DOMAIN}_preview",
             )
-        return {"actions": [a.as_dict() for a in actions]}
+        return {"actions": [engine.action_info(a) for a in actions]}
 
     hass.services.async_register(DOMAIN, SERVICE_START, start, START_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_STOP, stop, STOP_SCHEMA)

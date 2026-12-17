@@ -19,7 +19,13 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: SimawayConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     engine = entry.runtime_data
-    async_add_entities([StatusSensor(engine, "status"), NextActionSensor(engine, "next_action")])
+    async_add_entities(
+        [
+            StatusSensor(engine, "status"),
+            NextActionSensor(engine, "next_action"),
+            NextActionDescriptionSensor(engine, "next_action_description"),
+        ]
+    )
 
 
 class StatusSensor(SimawayEntity, SensorEntity):
@@ -42,6 +48,7 @@ class StatusSensor(SimawayEntity, SensorEntity):
             "upcoming": [
                 {
                     "when": dt_util.as_local(a.when).strftime("%d/%m %H:%M:%S"),
+                    "description": engine.describe(a),
                     "entity_id": a.entity_id,
                     "action": a.service,
                     "area": a.area,
@@ -78,4 +85,23 @@ class NextActionSensor(SimawayEntity, SensorEntity):
         action = self.engine.next_action
         if action is None:
             return {}
-        return {"entity_id": action.entity_id, "action": action.service, "area": action.area, "reason": action.reason}
+        return {
+            "description": self.engine.describe(action),
+            "entity_id": action.entity_id,
+            "action": action.service,
+            "area": action.area,
+            "reason": action.reason,
+        }
+
+
+class NextActionDescriptionSensor(SimawayEntity, SensorEntity):
+    """Description lisible de la prochaine action (ex. « HH:MM · Allumer Cuisine… »)."""
+
+    _attr_icon = "mdi:text-box-outline"
+
+    @property
+    def native_value(self) -> str:
+        action = self.engine.next_action
+        if action is None:
+            return "Aucune action prévue"
+        return self.engine.describe(action)[:255]

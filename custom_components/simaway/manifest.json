@@ -1,15 +1,21 @@
 {
   "domain": "simaway",
-  "name": "SimAway – Simulateur de présence",
+  "name": "SimAway \u2013 Simulateur de pr\u00e9sence",
   "codeowners": [],
   "config_flow": true,
   "dependencies": [],
-  "after_dependencies": ["logbook", "sun", "zone"],
+  "after_dependencies": [
+    "frontend",
+    "http",
+    "logbook",
+    "sun",
+    "zone"
+  ],
   "documentation": "https://github.com/od-us/simaway",
   "integration_type": "service",
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/od-us/simaway/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "0.1.0"
+  "version": "0.2.0"
 }
