@@ -39,6 +39,7 @@ from .const import (
     CONF_DEPARTURE_DELAY,
     CONF_DAYTIME_DEVICES,
     CONF_DAYTIME_LEVEL,
+    CONF_DAYTIME_SLOTS,
     CONF_DINNER_TIME,
     CONF_GARDEN_LIGHTS,
     CONF_GARDEN_MORNING,
@@ -81,7 +82,9 @@ from .planner import (
     KIND_SWITCH,
     NO_AREA,
     Action,
+    DAYTIME_SLOT_LABELS,
     Constraint,
+    DaytimeSlot,
     Device,
     Planner,
     ScheduleConfig,
@@ -175,6 +178,15 @@ class SimawayEngine:
             _parse_time(raw["end"]) if raw.get("end") else None,
         )
 
+    def daytime_slots(self) -> tuple[DaytimeSlot, ...]:
+        slots = []
+        for index, raw in enumerate(self.opt(CONF_DAYTIME_SLOTS)):
+            label = DAYTIME_SLOT_LABELS[index] if index < len(DAYTIME_SLOT_LABELS) else ""
+            slots.append(
+                DaytimeSlot(_parse_time(raw["earliest"]), _parse_time(raw["latest"]), int(raw["duration"]), label)
+            )
+        return tuple(slots)
+
     def devices(self) -> list[Device]:
         kinds = (
             (CONF_GARDEN_LIGHTS, KIND_GARDEN),  # prioritaire si un appareil est dans deux listes
@@ -206,6 +218,7 @@ class SimawayEngine:
             garden_off_time=_parse_time(self.opt(CONF_GARDEN_OFF_TIME)),
             garden_morning=bool(self.opt(CONF_GARDEN_MORNING)),
             daytime_level=self.opt(CONF_DAYTIME_LEVEL),
+            daytime_slots=self.daytime_slots(),
         )
         planner = Planner(self.devices(), dict(self.opt(CONF_ROOMS)), config, seed=self.entry.entry_id)
         self._garden_ids = {d.entity_id for d in planner.garden}
@@ -435,8 +448,12 @@ class SimawayEngine:
             actions = [a for a in actions if a.when < noon]
         elif period == PERIOD_DAYTIME:
             tz = dt_util.get_default_time_zone()
-            begin = datetime.combine(today, time(8, 30), tzinfo=tz)
-            end = datetime.combine(today, time(18), tzinfo=tz)
+            # Fenêtre couvrant les créneaux d'activité configurés.
+            slots = [s for s in self.daytime_slots() if s.max_minutes > 0] or list(self.daytime_slots())
+            begin = datetime.combine(today, min(s.earliest for s in slots), tzinfo=tz) - timedelta(minutes=30)
+            end = max(
+                datetime.combine(today, s.latest, tzinfo=tz) + timedelta(minutes=s.max_minutes) for s in slots
+            ) + timedelta(minutes=30)
             actions = [a for a in actions if begin <= a.when < end]
         if not actions:
             raise HomeAssistantError("Aucune action à simuler pour cette période")

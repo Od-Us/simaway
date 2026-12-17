@@ -327,7 +327,19 @@ async def test_config_flow_daytime_step(hass: HomeAssistant):
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"daytime_level": "low", "media_content_id": "http://x/y.mp3", "media_volume": 30}
     )
+    assert result["step_id"] == "daytime_slots"
+    slots = {
+        "slot1_earliest": "10:00:00", "slot1_latest": "09:00:00", "slot1_duration": 60,
+        "slot2_earliest": "12:00:00", "slot2_latest": "12:30:00", "slot2_duration": 45,
+        "slot3_earliest": "15:00:00", "slot3_latest": "16:00:00", "slot3_duration": 0,
+        "slot4_earliest": "17:00:00", "slot4_latest": "17:30:00", "slot4_duration": 30,
+    }
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], slots)
+    assert result["errors"] == {"slot1_latest": "slot_order"}
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {**slots, "slot1_latest": "10:30:00"})
     assert result["step_id"] == "behavior"
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     assert result["options"]["daytime_level"] == "low"
     assert result["options"]["media_volume"] == 30
+    assert result["options"]["daytime_slots"][0] == {"earliest": "10:00:00", "latest": "10:30:00", "duration": 60}
+    assert result["options"]["daytime_slots"][2]["duration"] == 0

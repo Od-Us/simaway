@@ -36,6 +36,7 @@ Ensuite : *Paramètres → Appareils et services → Ajouter une intégration �
 | **Plages de fonctionnement** | Facultatif, pour chaque appareil : *sans contrainte*, *jour uniquement* (lever → coucher du soleil), *nuit uniquement* (coucher → lever) ou *créneau personnalisé*. |
 | **Créneaux personnalisés** | Uniquement si un appareil utilise un créneau personnalisé : début et fin (le créneau peut passer minuit, ex. 22:00 → 06:00). |
 | **Activité en journée** | Uniquement si des appareils de journée sont choisis : niveau d'activité (aucune, faible, moyenne, élevée) et, pour les `media_player`, média à lire (ex. URL d'un flux radio), type et volume. |
+| **Créneaux d'activité en journée** | Si l'activité en journée est active : pour chacun des 4 créneaux (matinée, déjeuner, après-midi, fin d'après-midi), début au plus tôt, début au plus tard et durée maximale (0 = créneau désactivé). |
 | **Habitudes** | Réveil (semaine / week-end), dîner, coucher (semaine / vendredi-samedi), variabilité ± minutes, décalages des volets par rapport au soleil, heure d'extinction de l'éclairage extérieur, éclairage extérieur au départ du matin. |
 | **Déclenchement & test** | Démarrage auto quand tout le monde est parti (entité de présence, `zone.home` par défaut) + délai, arrêt auto au retour, restauration de l'état initial, réglages par défaut du mode test. |
 
@@ -77,6 +78,10 @@ reste discret et crédible (pas de lumières en plein jour).
 - Selon le niveau choisi, 1-2 (faible), 2-3 (moyenne) ou 3-4 (élevée) plages par jour,
   **une de plus le week-end**, réparties entre la matinée, le déjeuner, l'après-midi et la
   fin d'après-midi, avec des horaires et des durées tirés au sort chaque jour.
+- **Les créneaux sont réglables** dans l'assistant (étape *Créneaux d'activité en journée*) :
+  pour chacun, la fenêtre dans laquelle il peut commencer et sa durée maximale (la durée
+  réelle est tirée entre le tiers de ce maximum, 15 min au moins, et ce maximum). Ces
+  réglages restent dans votre Home Assistant ; le code ne contient que des valeurs par défaut.
 - **Un seul appareil à la fois**, en changeant d'appareil d'une plage à l'autre
   (la radio de la cuisine le midi, la TV du salon l'après-midi…).
 - S'il fait déjà sombre (fin d'après-midi en hiver), **une lumière de la même pièce** s'allume aussi.
@@ -171,7 +176,7 @@ Activez **Mode test (accéléré)** ou :
 ```yaml
 action: simaway.test
 data:
-  period: daytime     # evening | morning | daytime (8h30–18h) | full_day
+  period: daytime     # evening | morning | daytime (créneaux d'activité) | full_day
   speed: 30           # ×30 : une heure simulée = 2 minutes
   dry_run: false      # true = aucun appareil piloté, tout est écrit dans le journal
 ```

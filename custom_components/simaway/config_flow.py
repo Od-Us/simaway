@@ -21,6 +21,7 @@ from .const import (
     CONF_DEPARTURE_DELAY,
     CONF_DAYTIME_DEVICES,
     CONF_DAYTIME_LEVEL,
+    CONF_DAYTIME_SLOTS,
     CONF_DINNER_TIME,
     CONF_GARDEN_LIGHTS,
     CONF_GARDEN_MORNING,
@@ -40,6 +41,7 @@ from .const import (
     CONF_WAKE_TIME,
     CONF_WEEKEND_BEDTIME,
     CONF_WEEKEND_WAKE_TIME,
+    DAYTIME_SLOT_COUNT,
     DEFAULTS,
     DEVICE_KEYS,
     DOMAIN,
@@ -214,6 +216,8 @@ class _SimawaySteps:
             self._data.update(user_input)
             self._data[CONF_MEDIA_VOLUME] = int(self._data.get(CONF_MEDIA_VOLUME, DEFAULTS[CONF_MEDIA_VOLUME]))
             self._data.setdefault(CONF_MEDIA_CONTENT_ID, "")
+            if self._data[CONF_DAYTIME_LEVEL] != "off":
+                return await self.async_step_daytime_slots()
             return await self.async_step_behavior()
         fields: dict = {
             vol.Required(CONF_DAYTIME_LEVEL, default=self._get(CONF_DAYTIME_LEVEL)): selector.SelectSelector(
@@ -236,6 +240,32 @@ class _SimawaySteps:
                 }
             )
         return self.async_show_form(step_id="daytime", data_schema=vol.Schema(fields))
+
+    async def async_step_daytime_slots(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Créneaux d'activité en journée : fenêtre de début et durée maximale."""
+        current = list(self._get(CONF_DAYTIME_SLOTS))
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            slots = []
+            for i in range(1, DAYTIME_SLOT_COUNT + 1):
+                earliest, latest = user_input[f"slot{i}_earliest"], user_input[f"slot{i}_latest"]
+                duration = int(user_input[f"slot{i}_duration"])
+                if duration and latest < earliest:
+                    errors[f"slot{i}_latest"] = "slot_order"
+                slots.append({"earliest": earliest, "latest": latest, "duration": duration})
+            if not errors:
+                self._data[CONF_DAYTIME_SLOTS] = slots
+                return await self.async_step_behavior()
+            current = slots
+        defaults = DEFAULTS[CONF_DAYTIME_SLOTS]
+        time_sel = selector.TimeSelector()
+        fields: dict = {}
+        for i in range(1, DAYTIME_SLOT_COUNT + 1):
+            slot = current[i - 1] if i - 1 < len(current) else defaults[i - 1]
+            fields[vol.Required(f"slot{i}_earliest", default=slot["earliest"])] = time_sel
+            fields[vol.Required(f"slot{i}_latest", default=slot["latest"])] = time_sel
+            fields[vol.Required(f"slot{i}_duration", default=slot["duration"])] = _minutes(0, 240)
+        return self.async_show_form(step_id="daytime_slots", data_schema=vol.Schema(fields), errors=errors)
 
     async def async_step_behavior(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:

@@ -35,12 +35,29 @@ DAYTIME_MEDIUM = "medium"
 DAYTIME_HIGH = "high"
 DAYTIME_LEVELS = [DAYTIME_OFF, DAYTIME_LOW, DAYTIME_MEDIUM, DAYTIME_HIGH]
 _DAYTIME_BLOCKS = {DAYTIME_OFF: (0, 0), DAYTIME_LOW: (1, 2), DAYTIME_MEDIUM: (2, 3), DAYTIME_HIGH: (3, 4)}
-# Créneaux types d'activité en journée : (début au plus tôt, au plus tard, durée min, max, motif)
-_DAYTIME_SLOTS = (
-    (time(9, 30), time(11, 0), 30, 90, "matinée"),
-    (time(11, 45), time(12, 40), 40, 90, "déjeuner"),
-    (time(14, 0), time(15, 30), 45, 120, "après-midi"),
-    (time(16, 15), time(17, 15), 20, 60, "fin d'après-midi"),
+DAYTIME_SLOT_LABELS = ("matinée", "déjeuner", "après-midi", "fin d'après-midi")
+
+
+@dataclass(frozen=True)
+class DaytimeSlot:
+    """Créneau d'activité en journée : le début est tiré entre ``earliest`` et ``latest``."""
+
+    earliest: time
+    latest: time
+    max_minutes: int  # 0 = créneau désactivé
+    label: str = ""
+
+    @property
+    def min_minutes(self) -> float:
+        return max(15, self.max_minutes / 3)
+
+
+# Valeurs par défaut (modifiables dans l'assistant de configuration).
+DEFAULT_DAYTIME_SLOTS = (
+    DaytimeSlot(time(9, 30), time(11, 0), 90, DAYTIME_SLOT_LABELS[0]),
+    DaytimeSlot(time(11, 45), time(12, 40), 90, DAYTIME_SLOT_LABELS[1]),
+    DaytimeSlot(time(14, 0), time(15, 30), 120, DAYTIME_SLOT_LABELS[2]),
+    DaytimeSlot(time(16, 15), time(17, 15), 60, DAYTIME_SLOT_LABELS[3]),
 )
 
 ROLE_LIVING = "living"
@@ -161,6 +178,7 @@ class ScheduleConfig:
     garden_morning: bool = True  # éclairage extérieur au départ du matin s'il fait nuit
     garden_outing_probability: float = 0.4  # courte sortie au jardin le soir
     daytime_level: str = DAYTIME_MEDIUM  # activité en journée (appareils « journée »)
+    daytime_slots: tuple[DaytimeSlot, ...] = DEFAULT_DAYTIME_SLOTS
     media_session_probability: float = 0.7  # TV/radio allumée pendant une session (matin, soir)
     media_min_session: int = 15  # minutes : pas de TV/radio pour un simple passage
 
@@ -488,20 +506,27 @@ class Planner:
         low, high = _DAYTIME_BLOCKS.get(self.config.daytime_level, (0, 0))
         if not media or high == 0:
             return []
-        count = min(len(_DAYTIME_SLOTS), rng.randint(low, high) + (1 if weekend else 0))
-        slots = sorted(rng.sample(range(len(_DAYTIME_SLOTS)), count))
+        available = sorted(
+            (slot for slot in self.config.daytime_slots if slot.max_minutes > 0), key=lambda slot: slot.earliest
+        )
+        if not available:
+            return []
+        count = min(len(available), rng.randint(low, high) + (1 if weekend else 0))
+        slots = sorted(rng.sample(range(len(available)), count))
         result: list[tuple[Session, Device]] = []
         last_end = not_before + self._minutes(rng, 20, 40)
         previous: Device | None = None
         for index in slots:
-            earliest, latest, dmin, dmax, label = _DAYTIME_SLOTS[index]
-            start = self._at(day, earliest, tz) + timedelta(
-                minutes=rng.uniform(0, (datetime.combine(day, latest) - datetime.combine(day, earliest)).seconds / 60)
-            )
+            slot = available[index]
+            span = max(0.0, (datetime.combine(day, slot.latest) - datetime.combine(day, slot.earliest)).total_seconds() / 60)
+            start = self._at(day, slot.earliest, tz) + timedelta(minutes=rng.uniform(0, span))
             start = max(start, last_end + self._minutes(rng, 10, 25))
-            end = start + self._minutes(rng, dmin, dmax)
-            if index + 1 < len(_DAYTIME_SLOTS):  # ne déborde pas sur le créneau suivant
-                end = min(end, self._at(day, _DAYTIME_SLOTS[index + 1][0], tz))
+            end = start + self._minutes(rng, slot.min_minutes, max(slot.min_minutes, slot.max_minutes))
+            if index + 1 < len(available):  # ne déborde pas sur le créneau suivant
+                next_start = self._at(day, available[index + 1].earliest, tz)
+                if next_start > start:
+                    end = min(end, next_start)
+            label = slot.label or DAYTIME_SLOT_LABELS[min(index, len(DAYTIME_SLOT_LABELS) - 1)]
             end = min(end, not_after - self._minutes(rng, 10, 20))
             if end - start < timedelta(minutes=15):
                 continue

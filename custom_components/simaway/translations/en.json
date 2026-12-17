@@ -5,7 +5,8 @@
     },
     "error": {
       "no_devices": "Select at least one device.",
-      "empty_slot": "The start and end of a time slot must differ."
+      "empty_slot": "The start and end of a time slot must differ.",
+      "slot_order": "The latest start must be after the earliest start."
     },
     "step": {
       "devices": {
@@ -57,6 +58,24 @@
           "media_volume": "Playback volume"
         }
       },
+      "daytime_slots": {
+        "title": "Daytime activity slots",
+        "description": "For each slot, the start time is drawn every day between \"earliest start\" and \"latest start\", and the duration between a third of the maximum duration (at least 15 min) and the maximum. A maximum duration of 0 disables the slot. Each day the simulator uses some of these slots, depending on the activity level.\n\nThese settings stay in your Home Assistant; they are not published anywhere.",
+        "data": {
+          "slot1_earliest": "Mid-morning – earliest start",
+          "slot1_latest": "Mid-morning – latest start",
+          "slot1_duration": "Mid-morning – maximum duration",
+          "slot2_earliest": "Lunch – earliest start",
+          "slot2_latest": "Lunch – latest start",
+          "slot2_duration": "Lunch – maximum duration",
+          "slot3_earliest": "Afternoon – earliest start",
+          "slot3_latest": "Afternoon – latest start",
+          "slot3_duration": "Afternoon – maximum duration",
+          "slot4_earliest": "Late afternoon – earliest start",
+          "slot4_latest": "Late afternoon – latest start",
+          "slot4_duration": "Late afternoon – maximum duration"
+        }
+      },
       "behavior": {
         "title": "Triggering and test mode",
         "data": {
@@ -75,7 +94,8 @@
   "options": {
     "error": {
       "no_devices": "Select at least one device.",
-      "empty_slot": "The start and end of a time slot must differ."
+      "empty_slot": "The start and end of a time slot must differ.",
+      "slot_order": "The latest start must be after the earliest start."
     },
     "step": {
       "devices": {
@@ -127,6 +147,24 @@
           "media_volume": "Playback volume"
         }
       },
+      "daytime_slots": {
+        "title": "Daytime activity slots",
+        "description": "For each slot, the start time is drawn every day between \"earliest start\" and \"latest start\", and the duration between a third of the maximum duration (at least 15 min) and the maximum. A maximum duration of 0 disables the slot. Each day the simulator uses some of these slots, depending on the activity level.\n\nThese settings stay in your Home Assistant; they are not published anywhere.",
+        "data": {
+          "slot1_earliest": "Mid-morning – earliest start",
+          "slot1_latest": "Mid-morning – latest start",
+          "slot1_duration": "Mid-morning – maximum duration",
+          "slot2_earliest": "Lunch – earliest start",
+          "slot2_latest": "Lunch – latest start",
+          "slot2_duration": "Lunch – maximum duration",
+          "slot3_earliest": "Afternoon – earliest start",
+          "slot3_latest": "Afternoon – latest start",
+          "slot3_duration": "Afternoon – maximum duration",
+          "slot4_earliest": "Late afternoon – earliest start",
+          "slot4_latest": "Late afternoon – latest start",
+          "slot4_duration": "Late afternoon – maximum duration"
+        }
+      },
       "behavior": {
         "title": "Triggering and test mode",
         "data": {
@@ -157,7 +195,7 @@
       "options": {
         "evening": "Evening",
         "morning": "Morning",
-        "daytime": "Daytime (8:30–18:00)",
+        "daytime": "Daytime (activity slots)",
         "full_day": "Full 24 h"
       }
     },

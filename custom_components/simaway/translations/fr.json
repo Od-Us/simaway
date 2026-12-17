@@ -5,7 +5,8 @@
     },
     "error": {
       "no_devices": "Sélectionnez au moins un appareil.",
-      "empty_slot": "Le début et la fin d'un créneau doivent être différents."
+      "empty_slot": "Le début et la fin d'un créneau doivent être différents.",
+      "slot_order": "Le début au plus tard doit être après le début au plus tôt."
     },
     "step": {
       "devices": {
@@ -57,6 +58,24 @@
           "media_volume": "Volume de lecture"
         }
       },
+      "daytime_slots": {
+        "title": "Créneaux d'activité en journée",
+        "description": "Pour chaque créneau, l'heure de début est tirée au sort chaque jour entre « début au plus tôt » et « début au plus tard », et la durée entre un tiers de la durée maximale (au moins 15 min) et la durée maximale. Une durée maximale de 0 désactive le créneau. Chaque jour, le simulateur utilise une partie de ces créneaux selon le niveau d'activité choisi.\n\nCes réglages restent dans votre Home Assistant : ils ne sont publiés nulle part.",
+        "data": {
+          "slot1_earliest": "Matinée – début au plus tôt",
+          "slot1_latest": "Matinée – début au plus tard",
+          "slot1_duration": "Matinée – durée maximale",
+          "slot2_earliest": "Déjeuner – début au plus tôt",
+          "slot2_latest": "Déjeuner – début au plus tard",
+          "slot2_duration": "Déjeuner – durée maximale",
+          "slot3_earliest": "Après-midi – début au plus tôt",
+          "slot3_latest": "Après-midi – début au plus tard",
+          "slot3_duration": "Après-midi – durée maximale",
+          "slot4_earliest": "Fin d'après-midi – début au plus tôt",
+          "slot4_latest": "Fin d'après-midi – début au plus tard",
+          "slot4_duration": "Fin d'après-midi – durée maximale"
+        }
+      },
       "behavior": {
         "title": "Déclenchement et mode test",
         "data": {
@@ -75,7 +94,8 @@
   "options": {
     "error": {
       "no_devices": "Sélectionnez au moins un appareil.",
-      "empty_slot": "Le début et la fin d'un créneau doivent être différents."
+      "empty_slot": "Le début et la fin d'un créneau doivent être différents.",
+      "slot_order": "Le début au plus tard doit être après le début au plus tôt."
     },
     "step": {
       "devices": {
@@ -127,6 +147,24 @@
           "media_volume": "Volume de lecture"
         }
       },
+      "daytime_slots": {
+        "title": "Créneaux d'activité en journée",
+        "description": "Pour chaque créneau, l'heure de début est tirée au sort chaque jour entre « début au plus tôt » et « début au plus tard », et la durée entre un tiers de la durée maximale (au moins 15 min) et la durée maximale. Une durée maximale de 0 désactive le créneau. Chaque jour, le simulateur utilise une partie de ces créneaux selon le niveau d'activité choisi.\n\nCes réglages restent dans votre Home Assistant : ils ne sont publiés nulle part.",
+        "data": {
+          "slot1_earliest": "Matinée – début au plus tôt",
+          "slot1_latest": "Matinée – début au plus tard",
+          "slot1_duration": "Matinée – durée maximale",
+          "slot2_earliest": "Déjeuner – début au plus tôt",
+          "slot2_latest": "Déjeuner – début au plus tard",
+          "slot2_duration": "Déjeuner – durée maximale",
+          "slot3_earliest": "Après-midi – début au plus tôt",
+          "slot3_latest": "Après-midi – début au plus tard",
+          "slot3_duration": "Après-midi – durée maximale",
+          "slot4_earliest": "Fin d'après-midi – début au plus tôt",
+          "slot4_latest": "Fin d'après-midi – début au plus tard",
+          "slot4_duration": "Fin d'après-midi – durée maximale"
+        }
+      },
       "behavior": {
         "title": "Déclenchement et mode test",
         "data": {
@@ -157,7 +195,7 @@
       "options": {
         "evening": "Soirée",
         "morning": "Matin",
-        "daytime": "Journée (8h30–18h)",
+        "daytime": "Journée (créneaux d'activité)",
         "full_day": "24 h complètes"
       }
     },

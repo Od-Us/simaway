@@ -325,3 +325,28 @@ def test_media_balanced_and_never_overlapping():
         for device in MEDIA:
             seq = [a.service for a in actions if a.entity_id == device.entity_id]
             assert seq == ["turn_on", "turn_off"] * (len(seq) // 2), (device, seq)
+
+
+def test_custom_daytime_slots():
+    from custom_components.simaway.planner import DaytimeSlot
+
+    slots = (
+        DaytimeSlot(time(10, 0), time(10, 30), 60, "matinée"),
+        DaytimeSlot(time(13, 0), time(13, 15), 0, "déjeuner"),  # désactivé
+        DaytimeSlot(time(15, 0), time(15, 20), 40, "après-midi"),
+    )
+    sunrise, sunset = sun(WINTER, time(8, 40), time(16, 55))
+    for offset in range(10):
+        day = WINTER + timedelta(days=offset)
+        cfg = ScheduleConfig(daytime_level="high", daytime_slots=slots)
+        actions = _daytime(Planner(DEVICES + MEDIA, config=cfg, seed="s").plan_day(day, *sun(day, time(8, 40), time(16, 55)), TZ))
+        ons = [a for a in actions if a.service == "turn_on"]
+        assert len(ons) == 2  # seuls les 2 créneaux actifs
+        for a in ons:
+            assert time(10, 0) <= a.when.time() <= time(10, 36) or time(15, 0) <= a.when.time() <= time(15, 26), a
+        for a in actions:
+            assert "déjeuner" not in a.reason
+        offs = [a for a in actions if a.service == "turn_off"]
+        for on, off in zip(sorted(ons), sorted(offs)):
+            # plage de 15 à 60 min ; l'appareil démarre 1-5 min après le début et s'arrête 0-3 min avant la fin
+            assert timedelta(minutes=7) <= off.when - on.when <= timedelta(minutes=60)

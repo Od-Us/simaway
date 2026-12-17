@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from .planner import DEFAULT_DAYTIME_SLOTS
+
 DOMAIN = "simaway"
 NAME = "Simulateur de présence"
 
@@ -28,6 +30,8 @@ CONF_GARDEN_MORNING = "garden_morning"
 
 # Activité en journée
 CONF_DAYTIME_LEVEL = "daytime_level"
+CONF_DAYTIME_SLOTS = "daytime_slots"  # [{"earliest": "HH:MM:SS", "latest": ..., "duration": min}, ...]
+DAYTIME_SLOT_COUNT = 4
 CONF_MEDIA_CONTENT_ID = "media_content_id"
 CONF_MEDIA_CONTENT_TYPE = "media_content_type"
 CONF_MEDIA_VOLUME = "media_volume"
@@ -63,6 +67,10 @@ DEFAULTS: dict = {
     CONF_GARDEN_OFF_TIME: "22:30:00",
     CONF_GARDEN_MORNING: True,
     CONF_DAYTIME_LEVEL: "medium",
+    CONF_DAYTIME_SLOTS: [
+        {"earliest": f"{s.earliest:%H:%M:%S}", "latest": f"{s.latest:%H:%M:%S}", "duration": s.max_minutes}
+        for s in DEFAULT_DAYTIME_SLOTS
+    ],
     CONF_MEDIA_CONTENT_ID: "",
     CONF_MEDIA_CONTENT_TYPE: "music",
     CONF_MEDIA_VOLUME: 25,
