@@ -144,6 +144,18 @@ async def test_config_flow(hass: HomeAssistant):
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"lights": ["light.x"]})
     assert result["step_id"] == "rooms"
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"(sans pièce)": "living"})
+    assert result["step_id"] == "constraints"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"light.x (light.x)": "custom"}
+    )
+    assert result["step_id"] == "slots"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"light.x (light.x) – début": "20:00:00", "light.x (light.x) – fin": "20:00:00"}
+    )
+    assert result["errors"] == {"base": "empty_slot"}
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"light.x (light.x) – début": "22:00:00", "light.x (light.x) – fin": "06:00:00"}
+    )
     assert result["step_id"] == "schedule"
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     assert result["step_id"] == "behavior"
@@ -151,6 +163,9 @@ async def test_config_flow(hass: HomeAssistant):
     assert result["type"] == "create_entry"
     assert result["options"]["lights"] == ["light.x"]
     assert result["options"]["rooms"] == {"": "living"}
+    assert result["options"]["constraints"] == {
+        "light.x": {"mode": "custom", "start": "22:00:00", "end": "06:00:00"}
+    }
 
 
 async def test_resume_after_restart(hass: HomeAssistant, setup):
@@ -198,11 +213,14 @@ async def test_options_flow(hass: HomeAssistant, setup):
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"lights": ["light.salon"], "covers": [], "switches": []})
     assert result["step_id"] == "rooms"
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"Salon": "living"})
+    assert result["step_id"] == "constraints"
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"salon (light.salon)": "night"})
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"jitter": 5})
     result = await hass.config_entries.options.async_configure(result["flow_id"], {})
     assert result["type"] == "create_entry"
     await hass.async_block_till_done()
     assert entry.options["lights"] == ["light.salon"] and entry.options["jitter"] == 5
+    assert entry.options["constraints"] == {"light.salon": {"mode": "night"}}
 
 
 async def test_next_action_description(hass: HomeAssistant, setup):
@@ -237,3 +255,28 @@ async def test_card_is_registered(hass: HomeAssistant, hass_client):
     resp = await client.get("/simaway/simaway-card.js")
     assert resp.status == 200
     assert "customElements.define(\"simaway-card\"" in await resp.text()
+
+
+async def test_garden_and_constraints_in_preview(hass: HomeAssistant, setup):
+    entry, _ = setup
+    hass.states.async_set("light.jardin", "off", {"friendly_name": "Jardin"})
+    hass.config_entries.async_update_entry(
+        entry,
+        options={
+            **entry.options,
+            "garden_lights": ["light.jardin"],
+            "constraints": {"switch.tv": {"mode": "custom", "start": "20:00:00", "end": "22:00:00"}},
+        },
+    )
+    await hass.async_block_till_done()
+    result = await hass.services.async_call(
+        DOMAIN, "preview", {"hours": 48, "notify": False}, blocking=True, return_response=True
+    )
+    actions = result["actions"]
+    garden = [a for a in actions if a["entity_id"] == "light.jardin"]
+    assert garden and all(a["icon"] == "🌳" and a["area"] == "Extérieur" for a in garden)
+    for a in actions:
+        if a["entity_id"] == "switch.tv":
+            assert "20:00" <= a["time"] <= "22:00"
+    days = {a["day"] for a in actions}
+    assert len(days) >= 2  # aperçu sur 48 h

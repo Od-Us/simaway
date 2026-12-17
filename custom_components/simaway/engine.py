@@ -31,11 +31,15 @@ from .const import (
     CONF_AUTO_START,
     CONF_AUTO_STOP,
     CONF_BEDTIME,
+    CONF_CONSTRAINTS,
     CONF_COVER_CLOSE_OFFSET,
     CONF_COVER_OPEN_OFFSET,
     CONF_COVERS,
     CONF_DEPARTURE_DELAY,
     CONF_DINNER_TIME,
+    CONF_GARDEN_LIGHTS,
+    CONF_GARDEN_MORNING,
+    CONF_GARDEN_OFF_TIME,
     CONF_JITTER,
     CONF_LIGHTS,
     CONF_PRESENCE_ENTITY,
@@ -49,6 +53,7 @@ from .const import (
     CONF_WEEKEND_BEDTIME,
     CONF_WEEKEND_WAKE_TIME,
     DEFAULTS,
+    DEVICE_KEYS,
     DOMAIN,
     EVENT_ACTION,
     EVENT_STATE,
@@ -63,10 +68,12 @@ from .const import (
 )
 from .planner import (
     KIND_COVER,
+    KIND_GARDEN,
     KIND_LIGHT,
     KIND_SWITCH,
     NO_AREA,
     Action,
+    Constraint,
     Device,
     Planner,
     ScheduleConfig,
@@ -121,6 +128,7 @@ class SimawayEngine:
         self.last_action: Action | None = None
 
         self._queue: list[Action] = []
+        self._garden_ids: set[str] = set()
         self._dry_run = False
         self._snapshot: dict[str, dict[str, Any]] = {}
         self._listeners: list[Callable[[], None]] = []
@@ -137,18 +145,37 @@ class SimawayEngine:
 
     @property
     def entity_ids(self) -> list[str]:
-        return [*self.opt(CONF_LIGHTS), *self.opt(CONF_COVERS), *self.opt(CONF_SWITCHES)]
+        return list(dict.fromkeys(e for key in DEVICE_KEYS for e in self.opt(key)))
 
     def area_of(self, entity_id: str) -> str:
         return area_name(self.hass, entity_id)
 
+    def constraint_of(self, entity_id: str) -> Constraint | None:
+        raw = self.opt(CONF_CONSTRAINTS).get(entity_id)
+        if not raw or raw.get("mode", "none") == "none":
+            return None
+        return Constraint(
+            raw["mode"],
+            _parse_time(raw["start"]) if raw.get("start") else None,
+            _parse_time(raw["end"]) if raw.get("end") else None,
+        )
+
     def devices(self) -> list[Device]:
-        kinds = ((CONF_LIGHTS, KIND_LIGHT), (CONF_COVERS, KIND_COVER), (CONF_SWITCHES, KIND_SWITCH))
-        return [
-            Device(entity_id, kind, self.area_of(entity_id))
-            for conf, kind in kinds
-            for entity_id in self.opt(conf)
-        ]
+        kinds = (
+            (CONF_GARDEN_LIGHTS, KIND_GARDEN),  # prioritaire si un appareil est dans deux listes
+            (CONF_LIGHTS, KIND_LIGHT),
+            (CONF_COVERS, KIND_COVER),
+            (CONF_SWITCHES, KIND_SWITCH),
+        )
+        seen: set[str] = set()
+        devices = []
+        for conf, kind in kinds:
+            for entity_id in self.opt(conf):
+                if entity_id in seen:
+                    continue
+                seen.add(entity_id)
+                devices.append(Device(entity_id, kind, self.area_of(entity_id), self.constraint_of(entity_id)))
+        return devices
 
     def planner(self) -> Planner:
         config = ScheduleConfig(
@@ -160,8 +187,12 @@ class SimawayEngine:
             jitter=int(self.opt(CONF_JITTER)),
             cover_open_offset=int(self.opt(CONF_COVER_OPEN_OFFSET)),
             cover_close_offset=int(self.opt(CONF_COVER_CLOSE_OFFSET)),
+            garden_off_time=_parse_time(self.opt(CONF_GARDEN_OFF_TIME)),
+            garden_morning=bool(self.opt(CONF_GARDEN_MORNING)),
         )
-        return Planner(self.devices(), dict(self.opt(CONF_ROOMS)), config, seed=self.entry.entry_id)
+        planner = Planner(self.devices(), dict(self.opt(CONF_ROOMS)), config, seed=self.entry.entry_id)
+        self._garden_ids = {d.entity_id for d in planner.garden}
+        return planner
 
     def plan_day(self, day: date, planner: Planner | None = None) -> list[Action]:
         planner = planner or self.planner()
@@ -578,7 +609,7 @@ class SimawayEngine:
             "name": self.entity_name(action.entity_id),
             "day": format_day(local.date()),
             "time": f"{local:%H:%M}",
-            "icon": ICONS.get(action.domain, "•"),
+            "icon": "🌳" if action.entity_id in self._garden_ids else ICONS.get(action.domain, "•"),
             "verb": VERBS[action.service],
             "description": self.describe(action, with_time=False),
         }

@@ -158,7 +158,7 @@ class SimawayCard extends HTMLElement {
       this._render();
       return;
     }
-    const response = await this._call("preview", { hours: 24, notify: false }, true);
+    const response = await this._call("preview", { hours: 48, notify: false }, true);
     if (response) {
       this._preview = response.actions || [];
       this._previewOpen = true;
@@ -211,7 +211,7 @@ class SimawayCard extends HTMLElement {
 
   _renderPreview() {
     if (!this._previewOpen || !this._preview) return "";
-    if (!this._preview.length) return `<div class="preview empty">Aucune action prévue dans les 24 heures.</div>`;
+    if (!this._preview.length) return `<div class="preview empty">Aucune action prévue dans les 48 heures.</div>`;
     let day = "";
     const rows = this._preview
       .map((a) => {
@@ -309,7 +309,7 @@ class SimawayCard extends HTMLElement {
       ? `<div class="section">
           <button class="flat" data-action="preview" ${disabled}>
             <ha-icon icon="${this._previewOpen ? "mdi:chevron-up" : "mdi:calendar-search"}"></ha-icon>
-            ${this._previewOpen ? "Masquer l'aperçu" : "Aperçu du planning (24 h)"}
+            ${this._previewOpen ? "Masquer l'aperçu" : "Aperçu du planning (48 h)"}
           </button>
           ${this._renderPreview()}
         </div>`

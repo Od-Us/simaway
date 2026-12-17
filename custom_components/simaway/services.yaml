@@ -40,7 +40,7 @@ test:
 preview:
   fields:
     hours:
-      default: 24
+      default: 48
       selector:
         number:
           min: 1

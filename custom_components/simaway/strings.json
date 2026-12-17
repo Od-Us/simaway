@@ -4,21 +4,31 @@
       "single_instance_allowed": "The presence simulator is already configured. Use \"Configure\" to change it."
     },
     "error": {
-      "no_devices": "Select at least one device."
+      "no_devices": "Select at least one device.",
+      "empty_slot": "The start and end of a time slot must differ."
     },
     "step": {
       "devices": {
         "title": "Devices to include",
-        "description": "Choose the devices the simulator may control. Home Assistant areas are used to coordinate the simulation room by room.",
+        "description": "Choose the devices the simulator may control. Home Assistant areas are used to coordinate the simulation room by room. Outdoor lighting (lights or plugs) turns on at dusk in the early evening.",
         "data": {
           "lights": "Lights",
           "covers": "Covers / shutters",
-          "switches": "Plugs / switches"
+          "switches": "Plugs / switches",
+          "garden_lights": "Outdoor / garden lighting"
         }
       },
       "rooms": {
         "title": "Room roles",
         "description": "{count} room(s) detected. The role defines when the room is \"occupied\": bedroom at wake-up and bedtime, kitchen at breakfast and dinner, living room in the evening, bathroom and others for short visits."
+      },
+      "constraints": {
+        "title": "Operating hours (optional)",
+        "description": "For each device, optionally restrict when it may operate:\n- **No constraint**: follows the simulation\n- **Daytime only**: between sunrise and sunset\n- **Night only**: between sunset and sunrise\n- **Custom slot**: hours set in the next step\n\nLights and plugs are switched off outside the slot; covers are moved to the slot boundary."
+      },
+      "slots": {
+        "title": "Custom time slots",
+        "description": "Enter the start and end of each slot. A slot may span midnight (e.g. 22:00 → 06:00)."
       },
       "schedule": {
         "title": "Simulated habits",
@@ -31,7 +41,9 @@
           "weekend_bedtime": "Bedtime (Fri & Sat)",
           "jitter": "Time variability (± minutes)",
           "cover_open_offset": "Open covers at the earliest X min after sunrise",
-          "cover_close_offset": "Close covers X min after sunset"
+          "cover_close_offset": "Close covers X min after sunset",
+          "garden_off_time": "Outdoor lighting off time (± variability)",
+          "garden_morning": "Turn the outdoor lighting on when leaving in the morning if it is still dark"
         }
       },
       "behavior": {
@@ -51,21 +63,31 @@
   },
   "options": {
     "error": {
-      "no_devices": "Select at least one device."
+      "no_devices": "Select at least one device.",
+      "empty_slot": "The start and end of a time slot must differ."
     },
     "step": {
       "devices": {
         "title": "Devices to include",
-        "description": "Choose the devices the simulator may control.",
+        "description": "Choose the devices the simulator may control. Outdoor lighting (lights or plugs) turns on at dusk in the early evening.",
         "data": {
           "lights": "Lights",
           "covers": "Covers / shutters",
-          "switches": "Plugs / switches"
+          "switches": "Plugs / switches",
+          "garden_lights": "Outdoor / garden lighting"
         }
       },
       "rooms": {
         "title": "Room roles",
         "description": "{count} room(s) detected. The role defines when the room is \"occupied\"."
+      },
+      "constraints": {
+        "title": "Operating hours (optional)",
+        "description": "For each device, optionally restrict when it may operate:\n- **No constraint**: follows the simulation\n- **Daytime only**: between sunrise and sunset\n- **Night only**: between sunset and sunrise\n- **Custom slot**: hours set in the next step\n\nLights and plugs are switched off outside the slot; covers are moved to the slot boundary."
+      },
+      "slots": {
+        "title": "Custom time slots",
+        "description": "Enter the start and end of each slot. A slot may span midnight (e.g. 22:00 → 06:00)."
       },
       "schedule": {
         "title": "Simulated habits",
@@ -78,7 +100,9 @@
           "weekend_bedtime": "Bedtime (Fri & Sat)",
           "jitter": "Time variability (± minutes)",
           "cover_open_offset": "Open covers at the earliest X min after sunrise",
-          "cover_close_offset": "Close covers X min after sunset"
+          "cover_close_offset": "Close covers X min after sunset",
+          "garden_off_time": "Outdoor lighting off time (± variability)",
+          "garden_morning": "Turn the outdoor lighting on when leaving in the morning if it is still dark"
         }
       },
       "behavior": {
@@ -103,7 +127,8 @@
         "kitchen": "Kitchen",
         "bedroom": "Bedroom",
         "bathroom": "Bathroom / WC",
-        "other": "Other (office, hallway…)"
+        "other": "Other (office, hallway…)",
+        "outdoor": "Outdoor / garden"
       }
     },
     "period": {
@@ -111,6 +136,14 @@
         "evening": "Evening",
         "morning": "Morning",
         "full_day": "Full day"
+      }
+    },
+    "constraint": {
+      "options": {
+        "none": "No constraint",
+        "day": "Daytime only",
+        "night": "Night only",
+        "custom": "Custom slot"
       }
     }
   },

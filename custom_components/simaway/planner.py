@@ -20,19 +20,27 @@ from __future__ import annotations
 
 import random
 import unicodedata
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import date, datetime, time, timedelta, tzinfo
 
 KIND_LIGHT = "light"
 KIND_COVER = "cover"
 KIND_SWITCH = "switch"
+KIND_GARDEN = "garden"  # éclairage extérieur (lumière ou prise)
 
 ROLE_LIVING = "living"
 ROLE_KITCHEN = "kitchen"
 ROLE_BEDROOM = "bedroom"
 ROLE_BATHROOM = "bathroom"
 ROLE_OTHER = "other"
-ROLES = [ROLE_LIVING, ROLE_KITCHEN, ROLE_BEDROOM, ROLE_BATHROOM, ROLE_OTHER]
+ROLE_OUTDOOR = "outdoor"
+ROLES = [ROLE_LIVING, ROLE_KITCHEN, ROLE_BEDROOM, ROLE_BATHROOM, ROLE_OTHER, ROLE_OUTDOOR]
+
+CONSTRAINT_NONE = "none"
+CONSTRAINT_DAY = "day"
+CONSTRAINT_NIGHT = "night"
+CONSTRAINT_CUSTOM = "custom"
+CONSTRAINTS = [CONSTRAINT_NONE, CONSTRAINT_DAY, CONSTRAINT_NIGHT, CONSTRAINT_CUSTOM]
 
 SERVICE_ON = "turn_on"
 SERVICE_OFF = "turn_off"
@@ -41,12 +49,18 @@ SERVICE_CLOSE = "close_cover"
 ON_SERVICES = {SERVICE_ON, SERVICE_OPEN}
 
 NO_AREA = ""
+GARDEN_AREA = "Extérieur"  # pièce par défaut de l'éclairage extérieur sans zone
+MIN_ON = timedelta(minutes=2)
 
 _ROLE_KEYWORDS: dict[str, tuple[str, ...]] = {
     # L'ordre compte : « salle de bain » doit être testé avant « salle à manger ».
     ROLE_BATHROOM: (
         "salle de bain", "salle d'eau", "sdb", "bain", "douche", "wc",
         "toilette", "bathroom", "toilet", "shower", "restroom",
+    ),
+    ROLE_OUTDOOR: (
+        "jardin", "exterieur", "terrasse", "balcon", "cour", "allee", "portail",
+        "facade", "piscine", "garden", "outdoor", "outside", "patio", "yard", "porch",
     ),
     ROLE_KITCHEN: ("cuisine", "kitchen", "kitchenette"),
     ROLE_BEDROOM: ("chambre", "bedroom", "suite", "parental", "dortoir"),
@@ -74,12 +88,44 @@ def guess_role(area_name: str) -> str:
 
 
 @dataclass(frozen=True)
+class Constraint:
+    """Plage horaire pendant laquelle un appareil a le droit de fonctionner."""
+
+    mode: str = CONSTRAINT_NONE  # none / day / night / custom
+    start: time | None = None  # créneau personnalisé (peut passer minuit)
+    end: time | None = None
+
+    def windows(self, day: date, sunrise: datetime, sunset: datetime, tz: tzinfo) -> list[tuple[datetime, datetime]] | None:
+        """Fenêtres autorisées couvrant le planning du jour ``day`` (None = aucune limite)."""
+        start_of_day = datetime.combine(day, time(0), tzinfo=tz)
+        end_of_plan = start_of_day + timedelta(days=2)
+        if self.mode == CONSTRAINT_DAY:
+            return [(sunrise, sunset)]
+        if self.mode == CONSTRAINT_NIGHT:
+            next_sunrise = sunrise + timedelta(days=1)
+            return [(start_of_day - timedelta(days=1), sunrise), (sunset, next_sunrise)]
+        if self.mode == CONSTRAINT_CUSTOM and self.start is not None and self.end is not None:
+            if self.start == self.end:
+                return None
+            windows = []
+            for offset in (-1, 0, 1):
+                d = day + timedelta(days=offset)
+                begin = datetime.combine(d, self.start, tzinfo=tz)
+                end = datetime.combine(d if self.start < self.end else d + timedelta(days=1), self.end, tzinfo=tz)
+                if end > start_of_day - timedelta(days=1) and begin < end_of_plan:
+                    windows.append((begin, end))
+            return windows
+        return None
+
+
+@dataclass(frozen=True)
 class Device:
     """Un appareil piloté par le simulateur."""
 
     entity_id: str
-    kind: str  # light / cover / switch
+    kind: str  # light / cover / switch / garden
     area: str = NO_AREA  # nom de la pièce
+    constraint: Constraint | None = None
 
 
 @dataclass
@@ -96,6 +142,9 @@ class ScheduleConfig:
     cover_close_offset: int = 15  # minutes après le coucher du soleil
     darkness_margin: int = 20  # les lumières sont utiles jusqu'à lever+marge / dès coucher-marge
     night_visit_probability: float = 0.3  # passage nocturne (salle de bain)
+    garden_off_time: time = time(22, 30)  # extinction de l'éclairage extérieur (± aléa)
+    garden_morning: bool = True  # éclairage extérieur au départ du matin s'il fait nuit
+    garden_outing_probability: float = 0.4  # courte sortie au jardin le soir
 
 
 @dataclass(frozen=True, order=True)
@@ -145,13 +194,27 @@ class Planner:
         self.devices = list(devices)
         self.config = config or ScheduleConfig()
         self.seed = seed
-        roles = roles or {}
+        roles = dict(roles or {})
         self.areas: dict[str, list[Device]] = {}
         for dev in self.devices:
             self.areas.setdefault(dev.area, []).append(dev)
         self.roles: dict[str, str] = {
             area: roles.get(area) or guess_role(area) for area in self.areas
         }
+        # Éclairage extérieur : désigné explicitement, ou lumière/prise d'une zone « extérieur ».
+        self.garden: list[Device] = [
+            d for d in self.devices
+            if d.kind == KIND_GARDEN
+            or (d.kind in (KIND_LIGHT, KIND_SWITCH) and self.roles.get(d.area) == ROLE_OUTDOOR)
+        ]
+        garden_ids = {d.entity_id for d in self.garden}
+        for area, devs in self.areas.items():
+            # Une zone ne contenant que de l'éclairage extérieur n'est jamais « occupée ».
+            if devs and all(d.entity_id in garden_ids or d.kind == KIND_COVER for d in devs) and any(
+                d.entity_id in garden_ids for d in devs
+            ):
+                self.roles[area] = ROLE_OUTDOOR
+        self.constraints = {d.entity_id: d.constraint for d in self.devices if d.constraint}
 
     # ------------------------------------------------------------------ utils
     def _areas_with_role(self, role: str) -> list[str]:
@@ -270,15 +333,107 @@ class Planner:
         close_at = sunset + timedelta(minutes=cfg.cover_close_offset) + jitter(0.25)
         close_at = min(close_at, bed - self._minutes(rng, 10, 20))
 
+        # ----------------------------------------------- éclairage extérieur
+        garden_actions = self._garden_actions(
+            rng, day, tz, sunrise, sunset, wake, breakfast_end, home_from, bed, jitter
+        ) if self.garden else []
+
         # ------------------------------------------------------ conversion
-        actions: list[Action] = []
+        actions: list[Action] = list(garden_actions)
         dawn_end = sunrise + timedelta(minutes=cfg.darkness_margin)
         dusk_start = sunset - timedelta(minutes=cfg.darkness_margin)
         for area, merged in self._merge(sessions).items():
             actions += self._session_actions(rng, area, merged, dawn_end, dusk_start)
         actions += self._cover_actions(rng, open_at, SERVICE_OPEN, "ouverture des volets", morning=True)
         actions += self._cover_actions(rng, close_at, SERVICE_CLOSE, "fermeture des volets", morning=False)
+        if self.constraints:
+            actions = self._apply_constraints(actions, day, sunrise, sunset, tz)
         return sorted(actions)
+
+    # ------------------------------------------------------------ jardin
+    def _garden_actions(
+        self,
+        rng: random.Random,
+        day: date,
+        tz: tzinfo,
+        sunrise: datetime,
+        sunset: datetime,
+        wake: datetime,
+        leave: datetime,
+        home_from: datetime,
+        bed: datetime,
+        jitter,
+    ) -> list[Action]:
+        """Éclairage extérieur : début de soirée, sortie éventuelle, matin d'hiver."""
+        cfg = self.config
+        intervals: list[tuple[datetime, datetime, str]] = []
+        # Soirée : à la tombée de la nuit (si on est rentré), jusqu'à l'heure d'extinction.
+        on = max(sunset + self._minutes(rng, 0, 20), home_from)
+        off_t = cfg.garden_off_time
+        off = self._at(day + timedelta(days=1) if off_t < time(12) else day, off_t, tz) + jitter()
+        off = min(off, bed - self._minutes(rng, 10, 30))
+        if off - on >= MIN_ON:
+            intervals.append((on, off, "éclairage du jardin (soirée)"))
+        # Courte sortie (poubelles, chien...) après l'extinction, avant le coucher.
+        if rng.random() < cfg.garden_outing_probability:
+            start = max(off, sunset) + self._minutes(rng, 10, 45)
+            if start + timedelta(minutes=10) < bed:
+                intervals.append((start, start + self._minutes(rng, 3, 8), "sortie au jardin"))
+        # Matin : départ avant le lever du jour.
+        if cfg.garden_morning and leave < sunrise:
+            start = max(wake + self._minutes(rng, 10, 20), leave - self._minutes(rng, 15, 25))
+            end = min(leave + self._minutes(rng, 0, 5), sunrise)
+            if end - start >= MIN_ON:
+                intervals.append((start, end, "éclairage du jardin (départ)"))
+
+        actions: list[Action] = []
+        for start, end, reason in intervals:
+            for device in self.garden:
+                area = device.area or GARDEN_AREA
+                actions.append(Action(start + timedelta(seconds=rng.uniform(0, 30)), device.entity_id, SERVICE_ON, area, reason))
+                actions.append(Action(end + timedelta(seconds=rng.uniform(0, 30)), device.entity_id, SERVICE_OFF, area, reason))
+        return actions
+
+    # --------------------------------------------------------- contraintes
+    def _apply_constraints(
+        self, actions: list[Action], day: date, sunrise: datetime, sunset: datetime, tz: tzinfo
+    ) -> list[Action]:
+        """Restreint chaque appareil contraint à ses plages horaires autorisées.
+
+        - lumières / prises : les périodes allumées sont rognées aux plages ;
+        - volets : l'action est décalée à la limite autorisée la plus proche.
+        """
+        result: list[Action] = []
+        by_entity: dict[str, list[Action]] = {}
+        for action in actions:
+            by_entity.setdefault(action.entity_id, []).append(action)
+        for entity_id, entity_actions in by_entity.items():
+            constraint = self.constraints.get(entity_id)
+            windows = constraint.windows(day, sunrise, sunset, tz) if constraint else None
+            if windows is None:
+                result += entity_actions
+                continue
+            entity_actions.sort()
+            if entity_actions[0].domain == "cover":
+                for action in entity_actions:
+                    when = _clamp(action.when, windows)
+                    if when is not None:
+                        result.append(replace(action, when=when))
+                continue
+            pending: Action | None = None
+            for action in entity_actions:
+                if action.is_on:
+                    pending = action
+                    continue
+                if pending is None:
+                    continue
+                for begin, end in windows:
+                    start, stop = max(pending.when, begin), min(action.when, end)
+                    if stop - start >= MIN_ON:
+                        result.append(replace(pending, when=start))
+                        result.append(replace(action, when=stop))
+                pending = None
+        return result
 
     @staticmethod
     def _merge(sessions: list[Session]) -> dict[str, list[Session]]:
@@ -354,6 +509,16 @@ class Planner:
                 actions.append(Action(when, cover.entity_id, service, area, reason))
             t += self._minutes(rng, 0.5, 3)
         return actions
+
+
+def _clamp(when: datetime, windows: list[tuple[datetime, datetime]]) -> datetime | None:
+    """Instant autorisé le plus proche de ``when`` (None si aucune fenêtre)."""
+    best: datetime | None = None
+    for begin, end in windows:
+        candidate = min(max(when, begin), end)
+        if best is None or abs(candidate - when) < abs(best - when):
+            best = candidate
+    return best
 
 
 def desired_states(actions: list[Action], now: datetime, lookback: timedelta) -> dict[str, Action]:

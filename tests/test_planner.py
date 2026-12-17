@@ -143,3 +143,115 @@ def test_house_without_areas():
     sunrise, sunset = sun(WINTER, time(8, 40), time(16, 55))
     actions = Planner(devices, seed="x").plan_day(WINTER, sunrise, sunset, TZ)
     assert {a.entity_id for a in actions} == {"light.a", "cover.b", "switch.c"}
+
+
+# ------------------------------------------------------------ jardin
+from custom_components.simaway.planner import (  # noqa: E402
+    CONSTRAINT_CUSTOM,
+    CONSTRAINT_DAY,
+    CONSTRAINT_NIGHT,
+    GARDEN_AREA,
+    KIND_GARDEN,
+    ROLE_OUTDOOR,
+    Constraint,
+)
+
+
+def test_guess_outdoor_role():
+    assert guess_role("Jardin") == ROLE_OUTDOOR
+    assert guess_role("Terrasse") == ROLE_OUTDOOR
+    assert guess_role("Extérieur") == ROLE_OUTDOOR
+
+
+def _garden_plan(day=WINTER, extra=(), config=None, rise=time(8, 40), set_=time(16, 55)):
+    devices = DEVICES + [Device("light.jardin", KIND_GARDEN), *extra]
+    sunrise, sunset = sun(day, rise, set_)
+    return Planner(devices, config=config, seed="s").plan_day(day, sunrise, sunset, TZ), sunrise, sunset
+
+
+def test_garden_lights_early_evening():
+    actions, sunrise, sunset = _garden_plan()
+    garden = [a for a in actions if a.entity_id == "light.jardin"]
+    assert garden and all(a.area == GARDEN_AREA for a in garden)
+    evening = [a for a in garden if "soirée" in a.reason]
+    on, off = evening[0], evening[1]
+    assert on.service == "turn_on" and off.service == "turn_off"
+    assert sunset <= on.when <= sunset + timedelta(hours=3)  # à la tombée de la nuit / au retour
+    assert time(21, 50) <= off.when.time() <= time(23, 0)  # vers 22h30 ± 20 min
+    # Le jardin n'est jamais une pièce « occupée » par les sessions intérieures.
+    assert all("jardin" in a.reason or "départ" in a.reason for a in garden)
+
+
+def test_garden_morning_only_when_dark():
+    winter, sunrise, _ = _garden_plan()
+    assert any("départ" in a.reason for a in winter if a.entity_id == "light.jardin")
+    summer, _, _ = _garden_plan(SUMMER, rise=time(5, 50), set_=time(21, 55))
+    assert not any("départ" in a.reason for a in summer)
+
+
+def test_light_in_garden_area_is_outdoor():
+    devices = DEVICES + [Device("light.terrasse", KIND_LIGHT, "Terrasse")]
+    sunrise, sunset = sun(WINTER, time(8, 40), time(16, 55))
+    actions = Planner(devices, seed="s").plan_day(WINTER, sunrise, sunset, TZ)
+    reasons = {a.reason for a in actions if a.entity_id == "light.terrasse"}
+    assert reasons and all("jardin" in r or "départ" in r for r in reasons)
+
+
+# -------------------------------------------------------- contraintes
+def _constrained(constraint, entity="light.salon", kind=KIND_LIGHT, area="Salon"):
+    devices = [d for d in DEVICES if d.entity_id != entity] + [Device(entity, kind, area, constraint)]
+    sunrise, sunset = sun(WINTER, time(8, 40), time(16, 55))
+    return Planner(devices, seed="s").plan_day(WINTER, sunrise, sunset, TZ), sunrise, sunset
+
+
+def _on_intervals(actions, entity):
+    seq = [a for a in actions if a.entity_id == entity]
+    assert len(seq) % 2 == 0
+    return [(seq[i].when, seq[i + 1].when) for i in range(0, len(seq), 2)]
+
+
+def test_constraint_custom_slot_clips_intervals():
+    unconstrained = _on_intervals(_constrained(None)[0], "light.salon")
+    assert any(s.time() < time(18) for s, _ in unconstrained)
+    actions, _, _ = _constrained(Constraint(CONSTRAINT_CUSTOM, time(18, 0), time(23, 0)))
+    intervals = _on_intervals(actions, "light.salon")
+    expected = []
+    for start, end in unconstrained:
+        begin = max(start, start.replace(hour=18, minute=0, second=0, microsecond=0))
+        stop = min(end, start.replace(hour=23, minute=0, second=0, microsecond=0))
+        if stop - begin >= timedelta(minutes=2):
+            expected.append((begin, stop))
+    assert intervals == expected and intervals
+    for start, end in intervals:
+        assert time(18, 0) <= start.time() and end.time() <= time(23, 0)
+
+
+def test_constraint_custom_slot_across_midnight():
+    actions, _, _ = _constrained(Constraint(CONSTRAINT_CUSTOM, time(22, 0), time(6, 0)))
+    for start, end in _on_intervals(actions, "light.salon"):
+        assert start.time() >= time(22, 0) or end.time() <= time(6, 0)
+
+
+def test_constraint_day_only_for_plug():
+    actions, sunrise, sunset = _constrained(Constraint(CONSTRAINT_DAY), "switch.tv", KIND_SWITCH)
+    for start, end in _on_intervals(actions, "switch.tv"):
+        assert sunrise <= start and end <= sunset
+    # en hiver la TV ne tourne que le soir, après le coucher du soleil : plus rien
+    assert not _on_intervals(actions, "switch.tv")
+
+
+def test_constraint_night_only():
+    actions, sunrise, sunset = _constrained(Constraint(CONSTRAINT_NIGHT), "switch.tv", KIND_SWITCH)
+    intervals = _on_intervals(actions, "switch.tv")
+    assert intervals
+    for start, end in intervals:
+        assert end <= sunrise or start >= sunset
+
+
+def test_constraint_clamps_covers():
+    actions, _, _ = _constrained(
+        Constraint(CONSTRAINT_CUSTOM, time(9, 30), time(16, 30)), "cover.salon", KIND_COVER
+    )
+    times = {a.service: a.when.time() for a in actions if a.entity_id == "cover.salon"}
+    assert times["open_cover"] == time(9, 30)  # ouverture prévue ~9h → décalée à 9h30
+    assert times["close_cover"] == time(16, 30)  # fermeture prévue ~17h10 → avancée à 16h30

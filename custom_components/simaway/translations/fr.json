@@ -4,21 +4,31 @@
       "single_instance_allowed": "Le simulateur de présence est déjà configuré. Utilisez « Configurer » pour le modifier."
     },
     "error": {
-      "no_devices": "Sélectionnez au moins un appareil."
+      "no_devices": "Sélectionnez au moins un appareil.",
+      "empty_slot": "Le début et la fin d'un créneau doivent être différents."
     },
     "step": {
       "devices": {
         "title": "Appareils à inclure",
-        "description": "Choisissez les appareils que le simulateur pourra piloter. Les pièces (zones) définies dans Home Assistant servent à coordonner la simulation.",
+        "description": "Choisissez les appareils que le simulateur pourra piloter. Les pièces (zones) définies dans Home Assistant servent à coordonner la simulation. L'éclairage extérieur (lumières ou prises) s'allume à la tombée de la nuit en début de soirée.",
         "data": {
           "lights": "Lumières",
           "covers": "Volets",
-          "switches": "Prises / interrupteurs"
+          "switches": "Prises / interrupteurs",
+          "garden_lights": "Éclairage extérieur / jardin"
         }
       },
       "rooms": {
         "title": "Rôle des pièces",
         "description": "{count} pièce(s) détectée(s). Le rôle détermine quand la pièce est « occupée » : chambre au réveil et au coucher, cuisine au petit-déjeuner et au dîner, séjour en soirée, salle de bain et autres pour de courts passages."
+      },
+      "constraints": {
+        "title": "Plages de fonctionnement (facultatif)",
+        "description": "Pour chaque appareil, limitez si besoin les horaires où il peut fonctionner :\n- **Sans contrainte** : suit la simulation\n- **Jour uniquement** : entre le lever et le coucher du soleil\n- **Nuit uniquement** : entre le coucher et le lever du soleil\n- **Créneau personnalisé** : horaires à définir à l'étape suivante\n\nLes lumières et prises sont coupées hors plage ; les volets sont décalés à la limite de la plage."
+      },
+      "slots": {
+        "title": "Créneaux personnalisés",
+        "description": "Indiquez le début et la fin de chaque créneau. Un créneau peut passer minuit (ex. 22:00 → 06:00)."
       },
       "schedule": {
         "title": "Habitudes simulées",
@@ -31,7 +41,9 @@
           "weekend_bedtime": "Coucher (ven. et sam.)",
           "jitter": "Variabilité des horaires (± minutes)",
           "cover_open_offset": "Ouverture des volets : au plus tôt X min après le lever du soleil",
-          "cover_close_offset": "Fermeture des volets : X min après le coucher du soleil"
+          "cover_close_offset": "Fermeture des volets : X min après le coucher du soleil",
+          "garden_off_time": "Extinction de l'éclairage extérieur (± variabilité)",
+          "garden_morning": "Allumer l'éclairage extérieur au départ du matin s'il fait encore nuit"
         }
       },
       "behavior": {
@@ -51,21 +63,31 @@
   },
   "options": {
     "error": {
-      "no_devices": "Sélectionnez au moins un appareil."
+      "no_devices": "Sélectionnez au moins un appareil.",
+      "empty_slot": "Le début et la fin d'un créneau doivent être différents."
     },
     "step": {
       "devices": {
         "title": "Appareils à inclure",
-        "description": "Choisissez les appareils que le simulateur pourra piloter.",
+        "description": "Choisissez les appareils que le simulateur pourra piloter. L'éclairage extérieur (lumières ou prises) s'allume à la tombée de la nuit en début de soirée.",
         "data": {
           "lights": "Lumières",
           "covers": "Volets",
-          "switches": "Prises / interrupteurs"
+          "switches": "Prises / interrupteurs",
+          "garden_lights": "Éclairage extérieur / jardin"
         }
       },
       "rooms": {
         "title": "Rôle des pièces",
         "description": "{count} pièce(s) détectée(s). Le rôle détermine quand la pièce est « occupée » : chambre au réveil et au coucher, cuisine au petit-déjeuner et au dîner, séjour en soirée, salle de bain et autres pour de courts passages."
+      },
+      "constraints": {
+        "title": "Plages de fonctionnement (facultatif)",
+        "description": "Pour chaque appareil, limitez si besoin les horaires où il peut fonctionner :\n- **Sans contrainte** : suit la simulation\n- **Jour uniquement** : entre le lever et le coucher du soleil\n- **Nuit uniquement** : entre le coucher et le lever du soleil\n- **Créneau personnalisé** : horaires à définir à l'étape suivante\n\nLes lumières et prises sont coupées hors plage ; les volets sont décalés à la limite de la plage."
+      },
+      "slots": {
+        "title": "Créneaux personnalisés",
+        "description": "Indiquez le début et la fin de chaque créneau. Un créneau peut passer minuit (ex. 22:00 → 06:00)."
       },
       "schedule": {
         "title": "Habitudes simulées",
@@ -78,7 +100,9 @@
           "weekend_bedtime": "Coucher (ven. et sam.)",
           "jitter": "Variabilité des horaires (± minutes)",
           "cover_open_offset": "Ouverture des volets : au plus tôt X min après le lever du soleil",
-          "cover_close_offset": "Fermeture des volets : X min après le coucher du soleil"
+          "cover_close_offset": "Fermeture des volets : X min après le coucher du soleil",
+          "garden_off_time": "Extinction de l'éclairage extérieur (± variabilité)",
+          "garden_morning": "Allumer l'éclairage extérieur au départ du matin s'il fait encore nuit"
         }
       },
       "behavior": {
@@ -103,7 +127,8 @@
         "kitchen": "Cuisine",
         "bedroom": "Chambre",
         "bathroom": "Salle de bain / WC",
-        "other": "Autre (bureau, entrée…)"
+        "other": "Autre (bureau, entrée…)",
+        "outdoor": "Extérieur / jardin"
       }
     },
     "period": {
@@ -111,6 +136,14 @@
         "evening": "Soirée",
         "morning": "Matin",
         "full_day": "Journée complète"
+      }
+    },
+    "constraint": {
+      "options": {
+        "none": "Sans contrainte",
+        "day": "Jour uniquement",
+        "night": "Nuit uniquement",
+        "custom": "Créneau personnalisé"
       }
     }
   },

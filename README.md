@@ -5,11 +5,12 @@ lumières, volets et prises sont pilotés **pièce par pièce**, selon des
 habitudes réalistes (réveil, dîner, soirée, coucher), avec des **horaires qui
 varient chaque jour** et des **volets qui suivent le lever / coucher du soleil**.
 
-- ✅ Choix des appareils inclus (lumières, volets, prises) depuis l'interface
+- ✅ Choix des appareils inclus (lumières, volets, prises, **éclairage du jardin**) depuis l'interface
+- ✅ **Plage de fonctionnement facultative par appareil** : jour uniquement, nuit uniquement ou créneau personnalisé
 - ✅ Coordination par pièce (zones Home Assistant) : on ne voit jamais toute la maison s'allumer d'un coup
 - ✅ Déclenchement manuel, **programmé à l'avance** (date/heure ou délai) ou **automatique au départ** de tous
 - ✅ **Mode test accéléré** pour voir l'effet obtenu (et mode « à blanc » sans piloter les appareils)
-- ✅ Aperçu du planning, journal, reprise après redémarrage, restauration de l'état initial
+- ✅ Aperçu du planning sur 48 h, journal, reprise après redémarrage, restauration de l'état initial
 
 ## Installation
 
@@ -25,13 +26,15 @@ Ensuite : *Paramètres → Appareils et services → Ajouter une intégration �
 > idéalement **affectés à une pièce** (zone). Les appareils sans pièce sont
 > traités comme faisant partie du séjour.
 
-## Configuration (assistant en 4 étapes, modifiable via « Configurer »)
+## Configuration (assistant modifiable via « Configurer »)
 
 | Étape | Contenu |
 |---|---|
-| **Appareils** | Lumières, volets, prises / interrupteurs (`switch`, `input_boolean`, `fan`) à inclure. |
-| **Pièces** | Rôle de chaque pièce détectée, deviné à partir de son nom (*Salon, Cuisine, Chambre, Salle de bain…*) et modifiable : séjour, cuisine, chambre, salle de bain, autre. |
-| **Habitudes** | Réveil (semaine / week-end), dîner, coucher (semaine / vendredi-samedi), variabilité ± minutes, décalages des volets par rapport au soleil. |
+| **Appareils** | Lumières, volets, prises / interrupteurs (`switch`, `input_boolean`, `fan`) et **éclairage extérieur / jardin** (lumières ou prises) à inclure. |
+| **Pièces** | Rôle de chaque pièce détectée, deviné à partir de son nom (*Salon, Cuisine, Chambre, Salle de bain, Jardin, Terrasse…*) et modifiable : séjour, cuisine, chambre, salle de bain, autre, **extérieur / jardin**. |
+| **Plages de fonctionnement** | Facultatif, pour chaque appareil : *sans contrainte*, *jour uniquement* (lever → coucher du soleil), *nuit uniquement* (coucher → lever) ou *créneau personnalisé*. |
+| **Créneaux personnalisés** | Uniquement si un appareil utilise un créneau personnalisé : début et fin (le créneau peut passer minuit, ex. 22:00 → 06:00). |
+| **Habitudes** | Réveil (semaine / week-end), dîner, coucher (semaine / vendredi-samedi), variabilité ± minutes, décalages des volets par rapport au soleil, heure d'extinction de l'éclairage extérieur, éclairage extérieur au départ du matin. |
 | **Déclenchement & test** | Démarrage auto quand tout le monde est parti (entité de présence, `zone.home` par défaut) + délai, arrêt auto au retour, restauration de l'état initial, réglages par défaut du mode test. |
 
 ## Comment la simulation est construite
@@ -45,8 +48,13 @@ Chaque jour, SimAway simule le **parcours d'occupants** dans la maison :
 | Retour | Séjour, 1 à 2 h avant le dîner |
 | Dîner | Cuisine (préparation puis repas) |
 | Soirée | Séjour + 1 à 3 courts passages (salle de bain, bureau…) |
-| Crépuscule | Fermeture des volets **après le coucher du soleil**, pièce par pièce |
+| Crépuscule | Fermeture des volets **après le coucher du soleil**, pièce par pièce ; **éclairage du jardin** à la tombée de la nuit (ou au retour si plus tard) |
+| Fin de soirée | Extinction du jardin vers l'heure choisie (22:30 par défaut, ± variabilité), parfois une courte **sortie au jardin** (poubelles, chien…) |
 | Coucher | Salle de bain → chambre(s), extinction du séjour, parfois un passage nocturne |
+
+L'éclairage extérieur s'allume aussi brièvement **au départ du matin s'il fait encore nuit**
+(en hiver ; option désactivable). Toute lumière ou prise d'une zone au rôle
+*extérieur / jardin* est traitée comme éclairage extérieur.
 
 Règles de réalisme :
 
@@ -56,6 +64,22 @@ Règles de réalisme :
 - les **prises** suivent l'occupation de leur pièce (ex. TV du salon pendant la soirée) ;
 - le week-end, réveil et coucher sont décalés ;
 - si la simulation démarre en pleine soirée, la maison est **remise dans l'état attendu** à cet instant (rattrapage étalé sur quelques minutes).
+
+### Plages de fonctionnement par appareil
+
+Chaque appareil peut recevoir une contrainte horaire facultative, appliquée après la génération du planning :
+
+| Contrainte | Effet |
+|---|---|
+| Sans contrainte | L'appareil suit la simulation. |
+| Jour uniquement | Autorisé entre le lever et le coucher du soleil. |
+| Nuit uniquement | Autorisé entre le coucher et le lever du soleil. |
+| Créneau personnalisé | Autorisé dans le créneau choisi (peut passer minuit). |
+
+- **Lumières et prises** : leurs périodes d'allumage sont rognées au créneau (une période de moins de 2 minutes est supprimée).
+  Ex. une guirlande limitée à un créneau s'allume avec le jardin puis s'éteint à la fin du créneau.
+- **Volets** : l'ouverture ou la fermeture est décalée à la limite autorisée la plus proche.
+  Ex. un volet dont l'ouverture prévue tombe avant le début de son créneau s'ouvre au début du créneau.
 
 Le planning est **déterministe pour une journée donnée** : l'aperçu correspond exactement à ce qui sera exécuté.
 
@@ -68,7 +92,7 @@ Le planning est **déterministe pour une journée donnée** : l'aperçu correspo
 | `switch` **Simulation de présence** | ON = simulation en cours *ou programmée*. ON démarre immédiatement, OFF arrête / annule. |
 | `datetime` **Démarrage programmé** | Choisir une date/heure pour **anticiper** le démarrage (ex. la veille du départ). |
 | `switch` **Mode test (accéléré)** | Rejoue le planning du jour en accéléré, puis restaure l'état des appareils. |
-| `button` **Aperçu du planning** | Affiche les 24 prochaines heures dans une notification. |
+| `button` **Aperçu du planning** | Affiche les 48 prochaines heures dans une notification. |
 | `sensor` **État** | `off` / `scheduled` / `active` / `test`, avec les 10 prochaines actions en attributs (et l'heure simulée pendant un test). |
 | `sensor` **Prochaine action** | Horodatage de la prochaine action, avec sa description en attribut. |
 | `sensor` **Prochaine action (détail)** | Description lisible, ex. `HH:MM · Allumer Lumière cuisine (Cuisine, dîner)`. |
@@ -84,7 +108,7 @@ L'intégration installe automatiquement une carte **SimAway – Simulateur de pr
 
 Elle permet de démarrer / arrêter, de programmer le départ, de lancer un test
 (période, vitesse, à blanc), d'afficher la prochaine action en clair et
-l'**aperçu du planning des 24 h directement dans la carte**.
+l'**aperçu du planning des 48 h directement dans la carte** (🌳 = éclairage extérieur).
 
 ```yaml
 type: custom:simaway-card

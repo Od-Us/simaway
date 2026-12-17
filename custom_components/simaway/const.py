@@ -9,7 +9,9 @@ NAME = "Simulateur de présence"
 CONF_LIGHTS = "lights"
 CONF_COVERS = "covers"
 CONF_SWITCHES = "switches"
+CONF_GARDEN_LIGHTS = "garden_lights"
 CONF_ROOMS = "rooms"  # {nom de pièce: rôle}
+CONF_CONSTRAINTS = "constraints"  # {entity_id: {"mode": ..., "start": "HH:MM:SS", "end": ...}}
 
 # Habitudes
 CONF_WAKE_TIME = "wake_time"
@@ -20,6 +22,8 @@ CONF_WEEKEND_BEDTIME = "weekend_bedtime"
 CONF_JITTER = "jitter"
 CONF_COVER_OPEN_OFFSET = "cover_open_offset"
 CONF_COVER_CLOSE_OFFSET = "cover_close_offset"
+CONF_GARDEN_OFF_TIME = "garden_off_time"
+CONF_GARDEN_MORNING = "garden_morning"
 
 # Présence / comportement
 CONF_AUTO_START = "auto_start"
@@ -37,7 +41,9 @@ DEFAULTS: dict = {
     CONF_LIGHTS: [],
     CONF_COVERS: [],
     CONF_SWITCHES: [],
+    CONF_GARDEN_LIGHTS: [],
     CONF_ROOMS: {},
+    CONF_CONSTRAINTS: {},
     CONF_WAKE_TIME: "07:00:00",
     CONF_WEEKEND_WAKE_TIME: "08:30:00",
     CONF_DINNER_TIME: "19:30:00",
@@ -46,6 +52,8 @@ DEFAULTS: dict = {
     CONF_JITTER: 20,
     CONF_COVER_OPEN_OFFSET: 15,
     CONF_COVER_CLOSE_OFFSET: 15,
+    CONF_GARDEN_OFF_TIME: "22:30:00",
+    CONF_GARDEN_MORNING: True,
     CONF_AUTO_START: False,
     CONF_PRESENCE_ENTITY: "zone.home",
     CONF_DEPARTURE_DELAY: 10,
@@ -80,3 +88,6 @@ SERVICE_TEST = "test"
 SERVICE_PREVIEW = "preview"
 
 PLATFORMS = ["switch", "sensor", "button", "datetime"]
+
+# Listes d'appareils (dans l'ordre de l'assistant)
+DEVICE_KEYS = [CONF_LIGHTS, CONF_COVERS, CONF_SWITCHES, CONF_GARDEN_LIGHTS]

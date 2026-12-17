@@ -49,7 +49,7 @@ TEST_SCHEMA = vol.Schema(
 )
 PREVIEW_SCHEMA = vol.Schema(
     {
-        vol.Optional("hours", default=24): vol.All(vol.Coerce(int), vol.Range(min=1, max=72)),
+        vol.Optional("hours", default=48): vol.All(vol.Coerce(int), vol.Range(min=1, max=72)),
         vol.Optional("notify", default=True): cv.boolean,
     }
 )

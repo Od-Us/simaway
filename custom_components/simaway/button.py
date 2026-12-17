@@ -18,9 +18,9 @@ async def async_setup_entry(
 
 
 class PreviewButton(SimawayEntity, ButtonEntity):
-    """Affiche le planning des prochaines 24 h dans une notification."""
+    """Affiche le planning des prochaines 48 h dans une notification."""
 
     _attr_icon = "mdi:calendar-search"
 
     async def async_press(self) -> None:
-        await self.hass.services.async_call(DOMAIN, "preview", {"hours": 24, "notify": True}, blocking=True)
+        await self.hass.services.async_call(DOMAIN, "preview", {"hours": 48, "notify": True}, blocking=True)

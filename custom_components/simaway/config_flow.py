@@ -13,12 +13,16 @@ from homeassistant.helpers import selector
 from .const import (
     CONF_AUTO_START,
     CONF_AUTO_STOP,
+    CONF_CONSTRAINTS,
     CONF_BEDTIME,
     CONF_COVER_CLOSE_OFFSET,
     CONF_COVER_OPEN_OFFSET,
     CONF_COVERS,
     CONF_DEPARTURE_DELAY,
     CONF_DINNER_TIME,
+    CONF_GARDEN_LIGHTS,
+    CONF_GARDEN_MORNING,
+    CONF_GARDEN_OFF_TIME,
     CONF_JITTER,
     CONF_LIGHTS,
     CONF_PRESENCE_ENTITY,
@@ -32,12 +36,13 @@ from .const import (
     CONF_WEEKEND_BEDTIME,
     CONF_WEEKEND_WAKE_TIME,
     DEFAULTS,
+    DEVICE_KEYS,
     DOMAIN,
     NAME,
     PERIODS,
 )
 from .engine import area_name
-from .planner import ROLES, guess_role
+from .planner import CONSTRAINT_CUSTOM, CONSTRAINT_NONE, CONSTRAINTS, ROLES, guess_role
 
 NO_AREA_LABEL = "(sans pièce)"
 
@@ -65,7 +70,7 @@ class _SimawaySteps:
         errors: dict[str, str] = {}
         if user_input is not None:
             self._data.update(user_input)
-            if not any(user_input.get(k) for k in (CONF_LIGHTS, CONF_COVERS, CONF_SWITCHES)):
+            if not any(user_input.get(k) for k in DEVICE_KEYS):
                 errors["base"] = "no_devices"
             else:
                 return await self.async_step_rooms()
@@ -76,6 +81,9 @@ class _SimawaySteps:
                 vol.Optional(CONF_SWITCHES, default=self._get(CONF_SWITCHES)): _entities(
                     ["switch", "input_boolean", "fan"]
                 ),
+                vol.Optional(CONF_GARDEN_LIGHTS, default=self._get(CONF_GARDEN_LIGHTS)): _entities(
+                    ["light", "switch"]
+                ),
             }
         )
         return self.async_show_form(step_id="devices", data_schema=schema, errors=errors)
@@ -83,10 +91,18 @@ class _SimawaySteps:
     def _areas(self) -> list[str]:
         names = {
             area_name(self.hass, entity_id)
-            for key in (CONF_LIGHTS, CONF_COVERS, CONF_SWITCHES)
+            for key in DEVICE_KEYS
             for entity_id in self._get(key)
         }
         return sorted(names)
+
+    def _all_entities(self) -> list[str]:
+        return list(dict.fromkeys(e for key in DEVICE_KEYS for e in self._get(key)))
+
+    def _label(self, entity_id: str) -> str:
+        state = self.hass.states.get(entity_id)
+        name = state.name if state else entity_id
+        return f"{name} ({entity_id})"
 
     async def async_step_rooms(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Rôle de chaque pièce : c'est ce qui coordonne le parcours simulé."""
@@ -94,7 +110,7 @@ class _SimawaySteps:
         labels = {area: area or NO_AREA_LABEL for area in areas}
         if user_input is not None:
             self._data[CONF_ROOMS] = {area: user_input[labels[area]] for area in areas}
-            return await self.async_step_schedule()
+            return await self.async_step_constraints()
         rooms = self._get(CONF_ROOMS)
         role_selector = selector.SelectSelector(
             selector.SelectSelectorConfig(options=ROLES, translation_key="role", mode=selector.SelectSelectorMode.DROPDOWN)
@@ -111,6 +127,56 @@ class _SimawaySteps:
             description_placeholders={"count": str(len(areas))},
         )
 
+    async def async_step_constraints(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Plage de fonctionnement facultative pour chaque appareil."""
+        entities = self._all_entities()
+        labels = {e: self._label(e) for e in entities}
+        current = self._get(CONF_CONSTRAINTS)
+        if user_input is not None:
+            constraints = {}
+            for entity_id in entities:
+                mode = user_input.get(labels[entity_id], CONSTRAINT_NONE)
+                if mode != CONSTRAINT_NONE:
+                    constraints[entity_id] = {**current.get(entity_id, {}), "mode": mode}
+            self._data[CONF_CONSTRAINTS] = constraints
+            if any(c["mode"] == CONSTRAINT_CUSTOM for c in constraints.values()):
+                return await self.async_step_slots()
+            return await self.async_step_schedule()
+        mode_selector = selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=CONSTRAINTS, translation_key="constraint", mode=selector.SelectSelectorMode.DROPDOWN
+            )
+        )
+        schema = vol.Schema(
+            {
+                vol.Required(labels[e], default=current.get(e, {}).get("mode", CONSTRAINT_NONE)): mode_selector
+                for e in entities
+            }
+        )
+        return self.async_show_form(step_id="constraints", data_schema=schema)
+
+    async def async_step_slots(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Créneaux personnalisés (début / fin, le créneau peut passer minuit)."""
+        constraints = self._data[CONF_CONSTRAINTS]
+        custom = [e for e, c in constraints.items() if c["mode"] == CONSTRAINT_CUSTOM]
+        keys = {e: (f"{self._label(e)} – début", f"{self._label(e)} – fin") for e in custom}
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            for entity_id, (start_key, end_key) in keys.items():
+                start, end = user_input[start_key], user_input[end_key]
+                if start == end:
+                    errors["base"] = "empty_slot"
+                constraints[entity_id] = {"mode": CONSTRAINT_CUSTOM, "start": start, "end": end}
+            if not errors:
+                return await self.async_step_schedule()
+        time_sel = selector.TimeSelector()
+        fields: dict = {}
+        for entity_id, (start_key, end_key) in keys.items():
+            saved = constraints[entity_id]
+            fields[vol.Required(start_key, default=saved.get("start", "18:00:00"))] = time_sel
+            fields[vol.Required(end_key, default=saved.get("end", "23:00:00"))] = time_sel
+        return self.async_show_form(step_id="slots", data_schema=vol.Schema(fields), errors=errors)
+
     async def async_step_schedule(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
             self._data.update(user_input)
@@ -126,6 +192,8 @@ class _SimawaySteps:
                 vol.Required(CONF_JITTER, default=self._get(CONF_JITTER)): _minutes(0, 90),
                 vol.Required(CONF_COVER_OPEN_OFFSET, default=self._get(CONF_COVER_OPEN_OFFSET)): _minutes(-120, 240),
                 vol.Required(CONF_COVER_CLOSE_OFFSET, default=self._get(CONF_COVER_CLOSE_OFFSET)): _minutes(-120, 240),
+                vol.Required(CONF_GARDEN_OFF_TIME, default=self._get(CONF_GARDEN_OFF_TIME)): time_sel,
+                vol.Required(CONF_GARDEN_MORNING, default=self._get(CONF_GARDEN_MORNING)): selector.BooleanSelector(),
             }
         )
         return self.async_show_form(step_id="schedule", data_schema=schema)
