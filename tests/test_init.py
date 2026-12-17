@@ -1,0 +1,205 @@
+"""Tests d'intégration dans un Home Assistant de test."""
+
+from datetime import timedelta
+from unittest.mock import patch
+
+import pytest
+from freezegun.api import FrozenDateTimeFactory
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_capture_events,
+    async_fire_time_changed,
+    async_mock_service,
+)
+
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import entity_registry as er
+from homeassistant.setup import async_setup_component
+from homeassistant.util import dt as dt_util
+
+from custom_components.simaway.const import DOMAIN
+
+OPTIONS = {
+    "lights": ["light.salon", "light.cuisine"],
+    "covers": ["cover.salon"],
+    "switches": ["switch.tv"],
+    "rooms": {},
+    "auto_start": True,
+    "presence_entity": "zone.home",
+    "departure_delay": 10,
+    "auto_stop": True,
+}
+
+
+@pytest.fixture(autouse=True)
+def auto_enable_custom_integrations(enable_custom_integrations):
+    yield
+
+
+@pytest.fixture
+async def setup(hass: HomeAssistant):
+    await hass.config.async_set_time_zone("Europe/Paris")
+    hass.config.latitude, hass.config.longitude = 48.85, 2.35
+    area_reg = ar.async_get(hass)
+    ent_reg = er.async_get(hass)
+    for entity_id, area in (("light.salon", "Salon"), ("light.cuisine", "Cuisine"), ("cover.salon", "Salon"), ("switch.tv", "Salon")):
+        domain, obj = entity_id.split(".")
+        entry = ent_reg.async_get_or_create(domain, "test", obj, suggested_object_id=obj)
+        area_id = (area_reg.async_get_area_by_name(area) or area_reg.async_create(area)).id
+        ent_reg.async_update_entity(entry.entity_id, area_id=area_id)
+        hass.states.async_set(entity_id, "closed" if domain == "cover" else "off")
+    hass.states.async_set("zone.home", "2")
+    calls = {
+        # NB : switch.* n'est pas simulé, l'intégration charge le vrai domaine switch.
+        (d, s): async_mock_service(hass, d, s)
+        for d, s in (("light", "turn_on"), ("light", "turn_off"), ("cover", "open_cover"), ("cover", "close_cover"))
+    }
+    entry = MockConfigEntry(domain=DOMAIN, options=OPTIONS, title="SimAway")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry, calls
+
+
+async def test_entities_created(hass: HomeAssistant, setup):
+    assert hass.states.get("switch.simulateur_de_presence_presence_simulation").state == "off"
+    assert hass.states.get("sensor.simulateur_de_presence_status").state == "off"
+    assert hass.states.get("switch.simulateur_de_presence_test_mode_accelerated") is not None
+    assert hass.states.get("button.simulateur_de_presence_preview_schedule") is not None
+    assert hass.states.get("datetime.simulateur_de_presence_scheduled_start") is not None
+
+
+async def test_manual_start_stop(hass: HomeAssistant, setup):
+    await hass.services.async_call(DOMAIN, "start", {}, blocking=True)
+    state = hass.states.get("sensor.simulateur_de_presence_status")
+    assert state.state == "active"
+    assert state.attributes["upcoming"]
+    assert hass.states.get("sensor.simulateur_de_presence_next_action").state not in ("unknown", None)
+    await hass.services.async_call(DOMAIN, "stop", {}, blocking=True)
+    assert hass.states.get("sensor.simulateur_de_presence_status").state == "off"
+
+
+async def test_scheduled_start(hass: HomeAssistant, setup, freezer: FrozenDateTimeFactory):
+    await hass.services.async_call(DOMAIN, "start", {"delay": 30}, blocking=True)
+    assert hass.states.get("sensor.simulateur_de_presence_status").state == "scheduled"
+    assert hass.states.get("switch.simulateur_de_presence_presence_simulation").state == "on"
+    freezer.tick(timedelta(minutes=31))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.simulateur_de_presence_status").state == "active"
+
+
+async def test_presence_auto_start_and_stop(hass: HomeAssistant, setup, freezer: FrozenDateTimeFactory):
+    hass.states.async_set("zone.home", "0")
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.simulateur_de_presence_status").state == "scheduled"
+    freezer.tick(timedelta(minutes=11))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.simulateur_de_presence_status").state == "active"
+    hass.states.async_set("zone.home", "1")
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.simulateur_de_presence_status").state == "off"
+
+
+async def test_test_mode_runs_and_restores(hass: HomeAssistant, setup, freezer: FrozenDateTimeFactory):
+    _, calls = setup
+    await hass.services.async_call(DOMAIN, "test", {"period": "evening", "speed": 600}, blocking=True)
+    assert hass.states.get("sensor.simulateur_de_presence_status").state == "test"
+    # ~10 h de soirée à ×600 = ~1 minute
+    for _ in range(40):
+        freezer.tick(timedelta(seconds=5))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+    assert calls[("light", "turn_on")]
+    assert calls[("cover", "close_cover")]
+    assert hass.states.get("sensor.simulateur_de_presence_status").state == "off"
+
+
+async def test_dry_run_does_not_control(hass: HomeAssistant, setup, freezer: FrozenDateTimeFactory):
+    _, calls = setup
+    await hass.services.async_call(DOMAIN, "test", {"speed": 600, "dry_run": True}, blocking=True)
+    for _ in range(40):
+        freezer.tick(timedelta(seconds=5))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+    assert not any(calls.values())
+
+
+async def test_preview_response(hass: HomeAssistant, setup):
+    result = await hass.services.async_call(
+        DOMAIN, "preview", {"hours": 24, "notify": True}, blocking=True, return_response=True
+    )
+    actions = result["actions"]
+    assert actions
+    assert {a["area"] for a in actions} <= {"Salon", "Cuisine"}
+
+
+async def test_config_flow(hass: HomeAssistant):
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    assert result["step_id"] == "devices"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["errors"] == {"base": "no_devices"}
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"lights": ["light.x"]})
+    assert result["step_id"] == "rooms"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"(sans pièce)": "living"})
+    assert result["step_id"] == "schedule"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["step_id"] == "behavior"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["type"] == "create_entry"
+    assert result["options"]["lights"] == ["light.x"]
+    assert result["options"]["rooms"] == {"": "living"}
+
+
+async def test_resume_after_restart(hass: HomeAssistant, setup):
+    entry, _ = setup
+    await hass.services.async_call(DOMAIN, "start", {}, blocking=True)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.simulateur_de_presence_status").state == "active"
+
+
+@pytest.mark.freeze_time("2026-12-16 20:00:00+00:00")  # 21h à Paris : soirée au salon
+async def test_catch_up_when_leaving_in_the_evening(hass: HomeAssistant, setup, freezer: FrozenDateTimeFactory):
+    _, calls = setup
+    events = async_capture_events(hass, "simaway_action")
+    hass.states.async_set("cover.salon", "open")
+    await hass.services.async_call(DOMAIN, "start", {}, blocking=True)
+    freezer.tick(timedelta(minutes=4))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    done = {(e.data["entity_id"], e.data["service"]) for e in events}
+    # À 21h : salon allumé (lumière + TV), volets fermés, cuisine déjà éteinte.
+    assert {("light.salon", "turn_on"), ("switch.tv", "turn_on"), ("cover.salon", "close_cover")} <= done
+    assert [c.data["entity_id"] for c in calls[("light", "turn_on")]] == ["light.salon"]
+    assert [c.data["entity_id"] for c in calls[("cover", "close_cover")]] == ["cover.salon"]
+
+
+async def test_datetime_entity_schedules(hass: HomeAssistant, setup):
+    when = dt_util.now() + timedelta(hours=2)
+    await hass.services.async_call(
+        "datetime", "set_value",
+        {"entity_id": "datetime.simulateur_de_presence_scheduled_start", "datetime": when.replace(microsecond=0)},
+        blocking=True,
+    )
+    assert hass.states.get("sensor.simulateur_de_presence_status").state == "scheduled"
+    await hass.services.async_call(
+        "switch", "turn_off", {"entity_id": "switch.simulateur_de_presence_presence_simulation"}, blocking=True
+    )
+    assert hass.states.get("sensor.simulateur_de_presence_status").state == "off"
+
+
+async def test_options_flow(hass: HomeAssistant, setup):
+    entry, _ = setup
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["step_id"] == "devices"
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"lights": ["light.salon"], "covers": [], "switches": []})
+    assert result["step_id"] == "rooms"
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"Salon": "living"})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"jitter": 5})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    assert result["type"] == "create_entry"
+    await hass.async_block_till_done()
+    assert entry.options["lights"] == ["light.salon"] and entry.options["jitter"] == 5

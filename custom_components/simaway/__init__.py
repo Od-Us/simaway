@@ -1,0 +1,118 @@
+"""Simulateur de présence (SimAway) pour Home Assistant."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+
+import voluptuous as vol
+
+from homeassistant.components import persistent_notification
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
+from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.typing import ConfigType
+from homeassistant.util import dt as dt_util
+
+from .const import (
+    DOMAIN,
+    PERIODS,
+    PLATFORMS,
+    SERVICE_PREVIEW,
+    SERVICE_START,
+    SERVICE_STOP,
+    SERVICE_TEST,
+)
+from .engine import SimawayEngine
+
+type SimawayConfigEntry = ConfigEntry[SimawayEngine]
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+START_SCHEMA = vol.Schema(
+    {
+        vol.Exclusive("start_at", "when"): cv.datetime,
+        vol.Exclusive("delay", "when"): vol.All(vol.Coerce(int), vol.Range(min=0, max=7 * 24 * 60)),
+    }
+)
+STOP_SCHEMA = vol.Schema({vol.Optional("restore"): cv.boolean})
+TEST_SCHEMA = vol.Schema(
+    {
+        vol.Optional("period"): vol.In(PERIODS),
+        vol.Optional("speed"): vol.All(vol.Coerce(float), vol.Range(min=1, max=600)),
+        vol.Optional("dry_run"): cv.boolean,
+    }
+)
+PREVIEW_SCHEMA = vol.Schema(
+    {
+        vol.Optional("hours", default=24): vol.All(vol.Coerce(int), vol.Range(min=1, max=72)),
+        vol.Optional("notify", default=True): cv.boolean,
+    }
+)
+
+
+def _engine(hass: HomeAssistant) -> SimawayEngine:
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        if entry.state is ConfigEntryState.LOADED:
+            return entry.runtime_data
+    raise HomeAssistantError("Le simulateur de présence n'est pas configuré")
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Enregistre les services."""
+
+    async def start(call: ServiceCall) -> None:
+        start_at = call.data.get("start_at")
+        if start_at is not None:
+            start_at = dt_util.as_utc(
+                start_at if start_at.tzinfo else start_at.replace(tzinfo=dt_util.get_default_time_zone())
+            )
+        elif delay := call.data.get("delay"):
+            start_at = dt_util.utcnow() + timedelta(minutes=delay)
+        await _engine(hass).async_start(start_at)
+
+    async def stop(call: ServiceCall) -> None:
+        await _engine(hass).async_stop(call.data.get("restore"))
+
+    async def test(call: ServiceCall) -> None:
+        await _engine(hass).async_test(call.data.get("period"), call.data.get("speed"), call.data.get("dry_run"))
+
+    async def preview(call: ServiceCall) -> ServiceResponse:
+        engine = _engine(hass)
+        actions = engine.preview(call.data["hours"])
+        if call.data["notify"]:
+            persistent_notification.async_create(
+                hass,
+                engine.format_preview(actions),
+                f"Planning du simulateur ({call.data['hours']} h)",
+                f"{DOMAIN}_preview",
+            )
+        return {"actions": [a.as_dict() for a in actions]}
+
+    hass.services.async_register(DOMAIN, SERVICE_START, start, START_SCHEMA)
+    hass.services.async_register(DOMAIN, SERVICE_STOP, stop, STOP_SCHEMA)
+    hass.services.async_register(DOMAIN, SERVICE_TEST, test, TEST_SCHEMA)
+    hass.services.async_register(
+        DOMAIN, SERVICE_PREVIEW, preview, PREVIEW_SCHEMA, supports_response=SupportsResponse.OPTIONAL
+    )
+    return True
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: SimawayConfigEntry) -> bool:
+    engine = SimawayEngine(hass, entry)
+    entry.runtime_data = engine
+    await engine.async_setup()
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry.async_on_unload(entry.add_update_listener(_async_update_listener))
+    return True
+
+
+async def _async_update_listener(hass: HomeAssistant, entry: SimawayConfigEntry) -> None:
+    await hass.config_entries.async_reload(entry.entry_id)
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: SimawayConfigEntry) -> bool:
+    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unloaded:
+        await entry.runtime_data.async_unload()
+    return unloaded

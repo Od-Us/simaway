@@ -1,0 +1,146 @@
+{
+  "config": {
+    "abort": { "single_instance_allowed": "The presence simulator is already configured. Use \"Configure\" to change it." },
+    "error": { "no_devices": "Select at least one device." },
+    "step": {
+      "devices": {
+        "title": "Devices to include",
+        "description": "Choose the devices the simulator may control. Home Assistant areas are used to coordinate the simulation room by room.",
+        "data": { "lights": "Lights", "covers": "Covers / shutters", "switches": "Plugs / switches" }
+      },
+      "rooms": {
+        "title": "Room roles",
+        "description": "{count} room(s) detected. The role defines when the room is \"occupied\": bedroom at wake-up and bedtime, kitchen at breakfast and dinner, living room in the evening, bathroom and others for short visits."
+      },
+      "schedule": {
+        "title": "Simulated habits",
+        "description": "Reference times. A random offset (± variability) is applied every day. Covers follow sunrise and sunset.",
+        "data": {
+          "wake_time": "Wake-up (weekdays)",
+          "weekend_wake_time": "Wake-up (weekend)",
+          "dinner_time": "Dinner",
+          "bedtime": "Bedtime (Sun → Thu)",
+          "weekend_bedtime": "Bedtime (Fri & Sat)",
+          "jitter": "Time variability (± minutes)",
+          "cover_open_offset": "Open covers at the earliest X min after sunrise",
+          "cover_close_offset": "Close covers X min after sunset"
+        }
+      },
+      "behavior": {
+        "title": "Triggering and test mode",
+        "data": {
+          "auto_start": "Start automatically when everybody has left",
+          "presence_entity": "Presence entity (zone.home = number of people)",
+          "departure_delay": "Delay after departure",
+          "auto_stop": "Stop automatically when someone comes back",
+          "restore_on_stop": "Restore the initial device states when stopping",
+          "test_period": "Period replayed in test mode",
+          "test_speed": "Test mode speed-up",
+          "test_dry_run": "Dry-run test (logbook only, no device is controlled)"
+        }
+      }
+    }
+  },
+  "options": {
+    "error": { "no_devices": "Select at least one device." },
+    "step": {
+      "devices": {
+        "title": "Devices to include",
+        "description": "Choose the devices the simulator may control.",
+        "data": { "lights": "Lights", "covers": "Covers / shutters", "switches": "Plugs / switches" }
+      },
+      "rooms": {
+        "title": "Room roles",
+        "description": "{count} room(s) detected. The role defines when the room is \"occupied\"."
+      },
+      "schedule": {
+        "title": "Simulated habits",
+        "description": "Reference times. A random offset (± variability) is applied every day. Covers follow sunrise and sunset.",
+        "data": {
+          "wake_time": "Wake-up (weekdays)",
+          "weekend_wake_time": "Wake-up (weekend)",
+          "dinner_time": "Dinner",
+          "bedtime": "Bedtime (Sun → Thu)",
+          "weekend_bedtime": "Bedtime (Fri & Sat)",
+          "jitter": "Time variability (± minutes)",
+          "cover_open_offset": "Open covers at the earliest X min after sunrise",
+          "cover_close_offset": "Close covers X min after sunset"
+        }
+      },
+      "behavior": {
+        "title": "Triggering and test mode",
+        "data": {
+          "auto_start": "Start automatically when everybody has left",
+          "presence_entity": "Presence entity (zone.home = number of people)",
+          "departure_delay": "Delay after departure",
+          "auto_stop": "Stop automatically when someone comes back",
+          "restore_on_stop": "Restore the initial device states when stopping",
+          "test_period": "Period replayed in test mode",
+          "test_speed": "Test mode speed-up",
+          "test_dry_run": "Dry-run test (logbook only, no device is controlled)"
+        }
+      }
+    }
+  },
+  "selector": {
+    "role": {
+      "options": {
+        "living": "Living room",
+        "kitchen": "Kitchen",
+        "bedroom": "Bedroom",
+        "bathroom": "Bathroom / WC",
+        "other": "Other (office, hallway…)"
+      }
+    },
+    "period": {
+      "options": { "evening": "Evening", "morning": "Morning", "full_day": "Full day" }
+    }
+  },
+  "entity": {
+    "switch": {
+      "simulation": { "name": "Presence simulation" },
+      "test_mode": { "name": "Test mode (accelerated)" }
+    },
+    "sensor": {
+      "status": {
+        "name": "Status",
+        "state": { "off": "Off", "scheduled": "Scheduled", "active": "Running", "test": "Test running" }
+      },
+      "next_action": { "name": "Next action" }
+    },
+    "button": { "preview": { "name": "Preview schedule" } },
+    "datetime": { "scheduled_start": { "name": "Scheduled start" } }
+  },
+  "services": {
+    "start": {
+      "name": "Start simulation",
+      "description": "Start the simulation now, or schedule it (at a given time or after a delay).",
+      "fields": {
+        "start_at": { "name": "Start at", "description": "Start date and time." },
+        "delay": { "name": "Delay", "description": "Start in X minutes." }
+      }
+    },
+    "stop": {
+      "name": "Stop simulation",
+      "description": "Stop the simulation or the test and cancel any scheduled start.",
+      "fields": { "restore": { "name": "Restore", "description": "Put devices back in their pre-simulation state." } }
+    },
+    "test": {
+      "name": "Test simulation",
+      "description": "Replay today's schedule at high speed, then restore the initial state.",
+      "fields": {
+        "period": { "name": "Period", "description": "Part of the day to replay." },
+        "speed": { "name": "Speed-up", "description": "30 = one simulated hour in 2 minutes." },
+        "dry_run": { "name": "Dry run", "description": "Don't control any device, only write to the logbook." }
+      }
+    },
+    "preview": {
+      "name": "Preview schedule",
+      "description": "Compute the upcoming schedule (and show it in a notification).",
+      "fields": {
+        "hours": { "name": "Hours", "description": "Preview duration." },
+        "notify": { "name": "Notify", "description": "Show the schedule in a notification." }
+      }
+    }
+  }
+}

@@ -1,0 +1,563 @@
+"""Moteur d'exécution du simulateur de présence."""
+
+from __future__ import annotations
+
+import logging
+import random
+from collections.abc import Callable
+from dataclasses import replace
+from datetime import date, datetime, time, timedelta
+from typing import Any
+
+from homeassistant.components import persistent_notification
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import ATTR_ENTITY_ID, STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.event import (
+    async_call_later,
+    async_track_point_in_time,
+    async_track_state_change_event,
+    async_track_time_change,
+)
+from homeassistant.helpers.storage import Store
+from homeassistant.helpers.sun import get_astral_event_date
+from homeassistant.util import dt as dt_util
+
+from .const import (
+    CONF_AUTO_START,
+    CONF_AUTO_STOP,
+    CONF_BEDTIME,
+    CONF_COVER_CLOSE_OFFSET,
+    CONF_COVER_OPEN_OFFSET,
+    CONF_COVERS,
+    CONF_DEPARTURE_DELAY,
+    CONF_DINNER_TIME,
+    CONF_JITTER,
+    CONF_LIGHTS,
+    CONF_PRESENCE_ENTITY,
+    CONF_RESTORE_ON_STOP,
+    CONF_ROOMS,
+    CONF_SWITCHES,
+    CONF_TEST_DRY_RUN,
+    CONF_TEST_PERIOD,
+    CONF_TEST_SPEED,
+    CONF_WAKE_TIME,
+    CONF_WEEKEND_BEDTIME,
+    CONF_WEEKEND_WAKE_TIME,
+    DEFAULTS,
+    DOMAIN,
+    EVENT_ACTION,
+    EVENT_STATE,
+    PERIOD_EVENING,
+    PERIOD_MORNING,
+    SOURCE_MANUAL,
+    SOURCE_PRESENCE,
+    STATE_ACTIVE,
+    STATE_OFF,
+    STATE_SCHEDULED,
+    STATE_TEST,
+)
+from .planner import (
+    KIND_COVER,
+    KIND_LIGHT,
+    KIND_SWITCH,
+    NO_AREA,
+    Action,
+    Device,
+    Planner,
+    ScheduleConfig,
+    desired_states,
+)
+
+_LOGGER = logging.getLogger(__name__)
+
+STORAGE_VERSION = 1
+CATCH_UP_LOOKBACK = timedelta(hours=18)
+
+
+def _parse_time(value: str | time) -> time:
+    if isinstance(value, time):
+        return value
+    return time.fromisoformat(value)
+
+
+def area_name(hass: HomeAssistant, entity_id: str) -> str:
+    """Nom de la pièce d'une entité (via l'entité ou son appareil)."""
+    area_id = None
+    if entry := er.async_get(hass).async_get(entity_id):
+        area_id = entry.area_id
+        if area_id is None and entry.device_id:
+            device = dr.async_get(hass).async_get(entry.device_id)
+            area_id = device.area_id if device else None
+    if area_id and (area := ar.async_get(hass).async_get_area(area_id)):
+        return area.name
+    return NO_AREA
+
+
+class SimawayEngine:
+    """Pilote la simulation : planification, exécution, test, présence."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+        self.hass = hass
+        self.entry = entry
+        self.state: str = STATE_OFF
+        self.source: str | None = None
+        self.scheduled_start: datetime | None = None
+        self.started_at: datetime | None = None
+        self.test_info: dict[str, Any] | None = None
+        self.last_action: Action | None = None
+
+        self._queue: list[Action] = []
+        self._dry_run = False
+        self._snapshot: dict[str, dict[str, Any]] = {}
+        self._listeners: list[Callable[[], None]] = []
+        self._unsub_next: Callable[[], None] | None = None
+        self._unsub_start: Callable[[], None] | None = None
+        self._unsub_daily: Callable[[], None] | None = None
+        self._unsub_presence: Callable[[], None] | None = None
+        self._unsub_test_end: Callable[[], None] | None = None
+        self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}")
+
+    # ------------------------------------------------------------- options
+    def opt(self, key: str) -> Any:
+        return self.entry.options.get(key, self.entry.data.get(key, DEFAULTS[key]))
+
+    @property
+    def entity_ids(self) -> list[str]:
+        return [*self.opt(CONF_LIGHTS), *self.opt(CONF_COVERS), *self.opt(CONF_SWITCHES)]
+
+    def area_of(self, entity_id: str) -> str:
+        return area_name(self.hass, entity_id)
+
+    def devices(self) -> list[Device]:
+        kinds = ((CONF_LIGHTS, KIND_LIGHT), (CONF_COVERS, KIND_COVER), (CONF_SWITCHES, KIND_SWITCH))
+        return [
+            Device(entity_id, kind, self.area_of(entity_id))
+            for conf, kind in kinds
+            for entity_id in self.opt(conf)
+        ]
+
+    def planner(self) -> Planner:
+        config = ScheduleConfig(
+            wake_time=_parse_time(self.opt(CONF_WAKE_TIME)),
+            weekend_wake_time=_parse_time(self.opt(CONF_WEEKEND_WAKE_TIME)),
+            dinner_time=_parse_time(self.opt(CONF_DINNER_TIME)),
+            bedtime=_parse_time(self.opt(CONF_BEDTIME)),
+            weekend_bedtime=_parse_time(self.opt(CONF_WEEKEND_BEDTIME)),
+            jitter=int(self.opt(CONF_JITTER)),
+            cover_open_offset=int(self.opt(CONF_COVER_OPEN_OFFSET)),
+            cover_close_offset=int(self.opt(CONF_COVER_CLOSE_OFFSET)),
+        )
+        return Planner(self.devices(), dict(self.opt(CONF_ROOMS)), config, seed=self.entry.entry_id)
+
+    def plan_day(self, day: date, planner: Planner | None = None) -> list[Action]:
+        planner = planner or self.planner()
+        sunrise = get_astral_event_date(self.hass, "sunrise", day)
+        sunset = get_astral_event_date(self.hass, "sunset", day)
+        tz = dt_util.get_default_time_zone()
+        return planner.plan_day(
+            day,
+            dt_util.as_local(sunrise) if sunrise else None,
+            dt_util.as_local(sunset) if sunset else None,
+            tz,
+        )
+
+    def plan_window(self, start: datetime, end: datetime) -> list[Action]:
+        """Toutes les actions prévues entre ``start`` et ``end``."""
+        planner = self.planner()
+        actions: list[Action] = []
+        day = dt_util.as_local(start).date() - timedelta(days=1)
+        while day <= dt_util.as_local(end).date():
+            actions += [a for a in self.plan_day(day, planner) if start <= a.when < end]
+            day += timedelta(days=1)
+        return sorted(actions)
+
+    # ----------------------------------------------------------- listeners
+    @callback
+    def add_listener(self, update: Callable[[], None]) -> Callable[[], None]:
+        self._listeners.append(update)
+
+        @callback
+        def remove() -> None:
+            self._listeners.remove(update)
+
+        return remove
+
+    @callback
+    def _notify(self) -> None:
+        for update in list(self._listeners):
+            update()
+
+    @property
+    def next_action(self) -> Action | None:
+        return self._queue[0] if self._queue else None
+
+    def upcoming(self, limit: int = 10) -> list[Action]:
+        return self._queue[:limit]
+
+    def simulated_time(self) -> datetime | None:
+        """En mode test, heure « virtuelle » correspondant à maintenant."""
+        if not self.test_info:
+            return None
+        elapsed = dt_util.utcnow() - self.test_info["real_start"]
+        return self.test_info["sim_start"] + elapsed * self.test_info["speed"]
+
+    # ----------------------------------------------------------- lifecycle
+    async def async_setup(self) -> None:
+        self._unsub_presence = None
+        if self.opt(CONF_AUTO_START) or self.opt(CONF_AUTO_STOP):
+            self._unsub_presence = async_track_state_change_event(
+                self.hass, [self.opt(CONF_PRESENCE_ENTITY)], self._on_presence_change
+            )
+        stored = await self._store.async_load() or {}
+        self._snapshot = stored.get("snapshot") or {}
+        state = stored.get("state")
+        if state == STATE_ACTIVE:
+            _LOGGER.info("Reprise de la simulation de présence après redémarrage")
+            await self._async_begin(stored.get("source") or SOURCE_MANUAL, resume=True)
+            if started := stored.get("started_at"):
+                self.started_at = dt_util.parse_datetime(started)
+        elif state == STATE_SCHEDULED and (start := stored.get("scheduled_start")):
+            await self.async_start(dt_util.parse_datetime(start), stored.get("source") or SOURCE_MANUAL)
+
+    async def async_unload(self) -> None:
+        self._cancel_timers()
+        if self._unsub_presence:
+            self._unsub_presence()
+            self._unsub_presence = None
+        if self.state == STATE_TEST:
+            await self._async_restore()
+
+    def _cancel_timers(self) -> None:
+        for name in ("_unsub_next", "_unsub_start", "_unsub_daily", "_unsub_test_end"):
+            if unsub := getattr(self, name):
+                unsub()
+                setattr(self, name, None)
+        self._queue = []
+
+    async def _async_save(self) -> None:
+        await self._store.async_save(
+            {
+                "state": self.state if self.state != STATE_TEST else STATE_OFF,
+                "source": self.source,
+                "scheduled_start": self.scheduled_start.isoformat() if self.scheduled_start else None,
+                "started_at": self.started_at.isoformat() if self.started_at else None,
+                "snapshot": self._snapshot if self.state == STATE_ACTIVE else {},
+            }
+        )
+
+    def _set_state(self, state: str) -> None:
+        self.state = state
+        self.hass.bus.async_fire(EVENT_STATE, {"state": state, "source": self.source})
+
+    # ------------------------------------------------------- start / stop
+    async def async_start(self, start_at: datetime | None = None, source: str = SOURCE_MANUAL) -> None:
+        """Démarre la simulation maintenant, ou la programme pour ``start_at``."""
+        if not self.entity_ids:
+            raise HomeAssistantError("Aucun appareil sélectionné pour la simulation")
+        if self.state == STATE_TEST:
+            await self.async_stop(restore=True)
+        if self.state == STATE_ACTIVE:
+            return
+        now = dt_util.utcnow()
+        if start_at is not None and start_at > now + timedelta(seconds=5):
+            self._cancel_timers()
+            self.scheduled_start = start_at
+            self.source = source
+            self._set_state(STATE_SCHEDULED)
+            self._unsub_start = async_track_point_in_time(self.hass, self._on_scheduled_start, start_at)
+            _LOGGER.info("Simulation de présence programmée pour %s", start_at)
+            await self._async_save()
+            self._notify()
+            return
+        await self._async_begin(source)
+
+    async def _on_scheduled_start(self, _now: datetime) -> None:
+        self._unsub_start = None
+        await self._async_begin(self.source or SOURCE_MANUAL)
+
+    async def _async_begin(self, source: str, resume: bool = False) -> None:
+        self._cancel_timers()
+        now = dt_util.utcnow()
+        if not resume:
+            self._snapshot = self._take_snapshot()
+        self.source = source
+        self.scheduled_start = None
+        self.started_at = now
+        self.test_info = None
+        self._dry_run = False
+        self._set_state(STATE_ACTIVE)
+        self._reschedule(catch_up=True)
+        # Chaque nuit, on (re)génère le planning des prochaines 48 heures.
+        self._unsub_daily = async_track_time_change(
+            self.hass, self._on_daily_tick, hour=3, minute=30, second=0
+        )
+        _LOGGER.info("Simulation de présence démarrée (%s)", source)
+        await self._async_save()
+        self._notify()
+
+    @callback
+    def _on_daily_tick(self, _now: datetime) -> None:
+        self._reschedule(catch_up=False)
+        self._notify()
+
+    @callback
+    def _reschedule(self, catch_up: bool) -> None:
+        now = dt_util.utcnow()
+        queue = self.plan_window(now, now + timedelta(hours=48))
+        if catch_up:
+            # Démarrage en cours de journée : on met la maison dans l'état
+            # « attendu » à cet instant, de façon étalée sur quelques minutes.
+            past = self.plan_window(now - CATCH_UP_LOOKBACK, now)
+            for action in desired_states(past, now, CATCH_UP_LOOKBACK).values():
+                if not self._already_in_state(action):
+                    delay = timedelta(seconds=random.uniform(5, 180))
+                    queue.append(replace(action, when=now + delay, reason=f"{action.reason} (rattrapage)"))
+        self._queue = sorted(queue)
+        self._arm()
+
+    def _already_in_state(self, action: Action) -> bool:
+        state = self.hass.states.get(action.entity_id)
+        if state is None:
+            return True
+        if action.domain == "cover":
+            return state.state == ("open" if action.is_on else "closed")
+        return state.state == ("on" if action.is_on else "off")
+
+    async def async_stop(self, restore: bool | None = None) -> None:
+        """Arrête la simulation (ou le test) et annule toute programmation."""
+        previous = self.state
+        self._cancel_timers()
+        if restore is None:
+            restore = previous == STATE_TEST or bool(self.opt(CONF_RESTORE_ON_STOP))
+        if restore and previous in (STATE_ACTIVE, STATE_TEST) and not self._dry_run:
+            await self._async_restore()
+        self._snapshot = {}
+        self.scheduled_start = None
+        self.started_at = None
+        self.test_info = None
+        self.source = None
+        self._dry_run = False
+        self._set_state(STATE_OFF)
+        if previous != STATE_OFF:
+            _LOGGER.info("Simulation de présence arrêtée")
+        await self._async_save()
+        self._notify()
+
+    # --------------------------------------------------------------- test
+    async def async_test(
+        self,
+        period: str | None = None,
+        speed: float | None = None,
+        dry_run: bool | None = None,
+    ) -> None:
+        """Rejoue le planning du jour en accéléré, puis restaure l'état initial."""
+        if self.state in (STATE_ACTIVE, STATE_SCHEDULED):
+            raise HomeAssistantError("Arrêtez la simulation avant de lancer un test")
+        if not self.entity_ids:
+            raise HomeAssistantError("Aucun appareil sélectionné pour la simulation")
+        period = period or self.opt(CONF_TEST_PERIOD)
+        speed = float(speed or self.opt(CONF_TEST_SPEED))
+        dry_run = self.opt(CONF_TEST_DRY_RUN) if dry_run is None else dry_run
+        if self.state == STATE_TEST:
+            await self.async_stop(restore=True)
+
+        today = dt_util.now().date()
+        actions = self.plan_day(today)
+        noon = datetime.combine(today, time(12), tzinfo=dt_util.get_default_time_zone())
+        if period == PERIOD_EVENING:
+            actions = [a for a in actions if a.when >= noon]
+        elif period == PERIOD_MORNING:
+            actions = [a for a in actions if a.when < noon]
+        if not actions:
+            raise HomeAssistantError("Aucune action à simuler pour cette période")
+
+        self._cancel_timers()
+        self._snapshot = self._take_snapshot()
+        now = dt_util.utcnow()
+        sim_start = actions[0].when - timedelta(minutes=2)
+        real_start = now + timedelta(seconds=2)
+        self._queue = [replace(a, when=real_start + (a.when - sim_start) / speed) for a in actions]
+        self._dry_run = bool(dry_run)
+        self.test_info = {
+            "period": period,
+            "speed": speed,
+            "dry_run": self._dry_run,
+            "sim_start": sim_start,
+            "sim_end": actions[-1].when,
+            "real_start": real_start,
+            "real_end": self._queue[-1].when,
+            "original": {id(q): a for q, a in zip(self._queue, actions)},
+        }
+        self.source = SOURCE_MANUAL
+        self.started_at = now
+        self._set_state(STATE_TEST)
+        duration = (self._queue[-1].when - now).total_seconds() / 60
+        await self._async_notify_user(
+            "Test du simulateur de présence",
+            f"Le planning **{period}** du jour ({len(actions)} actions, "
+            f"{dt_util.as_local(sim_start):%H:%M} → {dt_util.as_local(actions[-1].when):%H:%M}) "
+            f"est rejoué en accéléré ×{speed:g}, soit environ {duration:.0f} min."
+            + ("\n\nMode *dry-run* : aucun appareil ne sera piloté, suivez le journal." if dry_run else "")
+            + "\n\nL'état initial des appareils sera restauré à la fin du test.",
+        )
+        self._arm()
+        self._notify()
+
+    @callback
+    def _finish_test(self, _now: datetime) -> None:
+        self._unsub_test_end = None
+        self.hass.async_create_task(self.async_stop(restore=True))
+
+    # ------------------------------------------------------------ execution
+    @callback
+    def _arm(self) -> None:
+        if self._unsub_next:
+            self._unsub_next()
+            self._unsub_next = None
+        if self._queue:
+            self._unsub_next = async_track_point_in_time(self.hass, self._on_timer, self._queue[0].when)
+        elif self.state == STATE_TEST and not self._unsub_test_end:
+            # Laisse quelques secondes pour observer le résultat final.
+            self._unsub_test_end = async_call_later(self.hass, 15, self._finish_test)
+
+    async def _on_timer(self, _now: datetime) -> None:
+        self._unsub_next = None
+        limit = dt_util.utcnow() + timedelta(seconds=1)
+        while self._queue and self._queue[0].when <= limit:
+            await self._async_execute(self._queue.pop(0))
+        self._arm()
+        self._notify()
+
+    async def _async_execute(self, action: Action) -> None:
+        self.last_action = action
+        state = self.hass.states.get(action.entity_id)
+        label = state.name if state else action.entity_id
+        verb = {
+            "turn_on": "allumé",
+            "turn_off": "éteint",
+            "open_cover": "ouvert",
+            "close_cover": "fermé",
+        }[action.service]
+        if self.state == STATE_TEST and self.test_info:
+            original = self.test_info["original"].get(id(action), action)
+            when = f"[test {dt_util.as_local(original.when):%H:%M}] "
+        else:
+            when = ""
+        message = f"{when}{verb} ({action.area or 'sans pièce'} · {action.reason})"
+        self.hass.bus.async_fire(EVENT_ACTION, {**action.as_dict(), "test": self.state == STATE_TEST})
+        if "logbook" in self.hass.config.components:
+            await self.hass.services.async_call(
+                "logbook",
+                "log",
+                {"name": f"Simulateur · {label}", "message": message, "entity_id": action.entity_id, "domain": DOMAIN},
+            )
+        if self._dry_run:
+            return
+        if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+            _LOGGER.debug("%s indisponible, action ignorée", action.entity_id)
+            return
+        try:
+            await self.hass.services.async_call(
+                action.domain, action.service, {ATTR_ENTITY_ID: action.entity_id}, blocking=False
+            )
+        except Exception:  # noqa: BLE001 - une erreur d'appareil ne doit pas stopper la simulation
+            _LOGGER.exception("Échec de l'action %s sur %s", action.service, action.entity_id)
+
+    # ------------------------------------------------------ snapshot/restore
+    def _take_snapshot(self) -> dict[str, dict[str, Any]]:
+        snapshot = {}
+        for entity_id in self.entity_ids:
+            if (state := self.hass.states.get(entity_id)) is None:
+                continue
+            snapshot[entity_id] = {
+                "state": state.state,
+                "position": state.attributes.get("current_position"),
+            }
+        return snapshot
+
+    async def _async_restore(self) -> None:
+        for entity_id, saved in self._snapshot.items():
+            domain = entity_id.split(".", 1)[0]
+            current = self.hass.states.get(entity_id)
+            if current is None or saved["state"] in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+                continue
+            data: dict[str, Any] = {ATTR_ENTITY_ID: entity_id}
+            if domain == "cover":
+                if saved.get("position") is not None and current.attributes.get("current_position") is not None:
+                    if current.attributes["current_position"] == saved["position"]:
+                        continue
+                    service, data["position"] = "set_cover_position", saved["position"]
+                elif current.state == saved["state"]:
+                    continue
+                elif saved["state"] in ("open", "opening"):
+                    service = "open_cover"
+                elif saved["state"] in ("closed", "closing"):
+                    service = "close_cover"
+                else:
+                    continue
+            else:
+                if current.state == saved["state"] or saved["state"] not in ("on", "off"):
+                    continue
+                service = "turn_on" if saved["state"] == "on" else "turn_off"
+            try:
+                await self.hass.services.async_call(domain, service, data, blocking=False)
+            except Exception:  # noqa: BLE001
+                _LOGGER.exception("Impossible de restaurer %s", entity_id)
+
+    # ------------------------------------------------------------- presence
+    @staticmethod
+    def _is_away(value: str) -> bool | None:
+        if value in (STATE_UNAVAILABLE, STATE_UNKNOWN, ""):
+            return None
+        try:
+            return float(value) == 0  # zone.home : nombre de personnes présentes
+        except ValueError:
+            return value not in ("home", "on", "true")
+
+    @callback
+    def _on_presence_change(self, event: Event[EventStateChangedData]) -> None:
+        new = event.data["new_state"]
+        if new is None or (away := self._is_away(new.state)) is None:
+            return
+        old = event.data["old_state"]
+        if old is not None and self._is_away(old.state) == away:
+            return
+        if away and self.opt(CONF_AUTO_START) and self.state == STATE_OFF:
+            start_at = dt_util.utcnow() + timedelta(minutes=int(self.opt(CONF_DEPARTURE_DELAY)))
+            self.hass.async_create_task(self.async_start(start_at, SOURCE_PRESENCE))
+        elif not away and self.state in (STATE_ACTIVE, STATE_SCHEDULED):
+            # Retour à la maison : on annule toujours un départ automatique en
+            # attente ; on arrête la simulation si l'option est active.
+            if self.opt(CONF_AUTO_STOP) or (self.state == STATE_SCHEDULED and self.source == SOURCE_PRESENCE):
+                self.hass.async_create_task(self.async_stop())
+
+    # -------------------------------------------------------------- preview
+    def preview(self, hours: int = 24, start: datetime | None = None) -> list[Action]:
+        start = start or dt_util.utcnow()
+        return self.plan_window(start, start + timedelta(hours=hours))
+
+    def format_preview(self, actions: list[Action]) -> str:
+        icons = {"light": "💡", "cover": "🪟", "switch": "🔌", "input_boolean": "🔌"}
+        lines: list[str] = []
+        current_day = None
+        for action in actions:
+            local = dt_util.as_local(action.when)
+            if local.date() != current_day:
+                current_day = local.date()
+                lines.append(f"\n**{local:%A %d/%m}**")
+            state = self.hass.states.get(action.entity_id)
+            name = state.name if state else action.entity_id
+            verb = {"turn_on": "ON", "turn_off": "off", "open_cover": "ouvre", "close_cover": "ferme"}[action.service]
+            lines.append(
+                f"- `{local:%H:%M}` {icons.get(action.domain, '•')} **{action.area or 'Sans pièce'}** · "
+                f"{name} → {verb} _({action.reason})_"
+            )
+        return "\n".join(lines) if lines else "Aucune action prévue."
+
+    async def _async_notify_user(self, title: str, message: str) -> None:
+        persistent_notification.async_create(self.hass, message, title, f"{DOMAIN}_{self.entry.entry_id}")

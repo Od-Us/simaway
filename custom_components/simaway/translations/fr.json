@@ -1,0 +1,146 @@
+{
+  "config": {
+    "abort": { "single_instance_allowed": "Le simulateur de présence est déjà configuré. Utilisez « Configurer » pour le modifier." },
+    "error": { "no_devices": "Sélectionnez au moins un appareil." },
+    "step": {
+      "devices": {
+        "title": "Appareils à inclure",
+        "description": "Choisissez les appareils que le simulateur pourra piloter. Les pièces (zones) définies dans Home Assistant servent à coordonner la simulation.",
+        "data": { "lights": "Lumières", "covers": "Volets", "switches": "Prises / interrupteurs" }
+      },
+      "rooms": {
+        "title": "Rôle des pièces",
+        "description": "{count} pièce(s) détectée(s). Le rôle détermine quand la pièce est « occupée » : chambre au réveil et au coucher, cuisine au petit-déjeuner et au dîner, séjour en soirée, salle de bain et autres pour de courts passages."
+      },
+      "schedule": {
+        "title": "Habitudes simulées",
+        "description": "Horaires de référence. Chaque jour, un aléa (± variabilité) est appliqué. Les volets suivent le lever et le coucher du soleil.",
+        "data": {
+          "wake_time": "Réveil en semaine",
+          "weekend_wake_time": "Réveil le week-end",
+          "dinner_time": "Dîner",
+          "bedtime": "Coucher (dim. → jeu.)",
+          "weekend_bedtime": "Coucher (ven. et sam.)",
+          "jitter": "Variabilité des horaires (± minutes)",
+          "cover_open_offset": "Ouverture des volets : au plus tôt X min après le lever du soleil",
+          "cover_close_offset": "Fermeture des volets : X min après le coucher du soleil"
+        }
+      },
+      "behavior": {
+        "title": "Déclenchement et mode test",
+        "data": {
+          "auto_start": "Démarrer automatiquement quand tout le monde est parti",
+          "presence_entity": "Entité de présence (zone.home = nombre de personnes)",
+          "departure_delay": "Délai après le départ",
+          "auto_stop": "Arrêter automatiquement au retour",
+          "restore_on_stop": "Restaurer l'état initial des appareils à l'arrêt",
+          "test_period": "Période rejouée en mode test",
+          "test_speed": "Accélération du mode test",
+          "test_dry_run": "Mode test « à blanc » (journal uniquement, aucun appareil piloté)"
+        }
+      }
+    }
+  },
+  "options": {
+    "error": { "no_devices": "Sélectionnez au moins un appareil." },
+    "step": {
+      "devices": {
+        "title": "Appareils à inclure",
+        "description": "Choisissez les appareils que le simulateur pourra piloter.",
+        "data": { "lights": "Lumières", "covers": "Volets", "switches": "Prises / interrupteurs" }
+      },
+      "rooms": {
+        "title": "Rôle des pièces",
+        "description": "{count} pièce(s) détectée(s). Le rôle détermine quand la pièce est « occupée » : chambre au réveil et au coucher, cuisine au petit-déjeuner et au dîner, séjour en soirée, salle de bain et autres pour de courts passages."
+      },
+      "schedule": {
+        "title": "Habitudes simulées",
+        "description": "Horaires de référence. Chaque jour, un aléa (± variabilité) est appliqué. Les volets suivent le lever et le coucher du soleil.",
+        "data": {
+          "wake_time": "Réveil en semaine",
+          "weekend_wake_time": "Réveil le week-end",
+          "dinner_time": "Dîner",
+          "bedtime": "Coucher (dim. → jeu.)",
+          "weekend_bedtime": "Coucher (ven. et sam.)",
+          "jitter": "Variabilité des horaires (± minutes)",
+          "cover_open_offset": "Ouverture des volets : au plus tôt X min après le lever du soleil",
+          "cover_close_offset": "Fermeture des volets : X min après le coucher du soleil"
+        }
+      },
+      "behavior": {
+        "title": "Déclenchement et mode test",
+        "data": {
+          "auto_start": "Démarrer automatiquement quand tout le monde est parti",
+          "presence_entity": "Entité de présence (zone.home = nombre de personnes)",
+          "departure_delay": "Délai après le départ",
+          "auto_stop": "Arrêter automatiquement au retour",
+          "restore_on_stop": "Restaurer l'état initial des appareils à l'arrêt",
+          "test_period": "Période rejouée en mode test",
+          "test_speed": "Accélération du mode test",
+          "test_dry_run": "Mode test « à blanc » (journal uniquement, aucun appareil piloté)"
+        }
+      }
+    }
+  },
+  "selector": {
+    "role": {
+      "options": {
+        "living": "Séjour / salon",
+        "kitchen": "Cuisine",
+        "bedroom": "Chambre",
+        "bathroom": "Salle de bain / WC",
+        "other": "Autre (bureau, entrée…)"
+      }
+    },
+    "period": {
+      "options": { "evening": "Soirée", "morning": "Matin", "full_day": "Journée complète" }
+    }
+  },
+  "entity": {
+    "switch": {
+      "simulation": { "name": "Simulation de présence" },
+      "test_mode": { "name": "Mode test (accéléré)" }
+    },
+    "sensor": {
+      "status": {
+        "name": "État",
+        "state": { "off": "Arrêtée", "scheduled": "Programmée", "active": "En cours", "test": "Test en cours" }
+      },
+      "next_action": { "name": "Prochaine action" }
+    },
+    "button": { "preview": { "name": "Aperçu du planning" } },
+    "datetime": { "scheduled_start": { "name": "Démarrage programmé" } }
+  },
+  "services": {
+    "start": {
+      "name": "Démarrer la simulation",
+      "description": "Démarre la simulation maintenant, ou la programme (heure précise ou délai).",
+      "fields": {
+        "start_at": { "name": "Démarrer à", "description": "Date et heure de démarrage." },
+        "delay": { "name": "Délai", "description": "Démarrer dans X minutes." }
+      }
+    },
+    "stop": {
+      "name": "Arrêter la simulation",
+      "description": "Arrête la simulation ou le test et annule toute programmation.",
+      "fields": { "restore": { "name": "Restaurer", "description": "Remettre les appareils dans leur état d'avant la simulation." } }
+    },
+    "test": {
+      "name": "Tester la simulation",
+      "description": "Rejoue le planning du jour en accéléré puis restaure l'état initial.",
+      "fields": {
+        "period": { "name": "Période", "description": "Partie de la journée à rejouer." },
+        "speed": { "name": "Accélération", "description": "30 = 1 heure simulée en 2 minutes." },
+        "dry_run": { "name": "À blanc", "description": "N'actionne aucun appareil, écrit seulement dans le journal." }
+      }
+    },
+    "preview": {
+      "name": "Aperçu du planning",
+      "description": "Calcule le planning à venir (et l'affiche dans une notification).",
+      "fields": {
+        "hours": { "name": "Heures", "description": "Durée de l'aperçu." },
+        "notify": { "name": "Notification", "description": "Afficher le planning dans une notification." }
+      }
+    }
+  }
+}

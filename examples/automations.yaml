@@ -1,0 +1,41 @@
+# Exemples d'automatisations complémentaires (facultatives).
+
+# 1. Démarrer la simulation la veille d'un départ en vacances, depuis un calendrier.
+- alias: "SimAway – départ en vacances (calendrier)"
+  triggers:
+    - trigger: calendar
+      event: start
+      entity_id: calendar.famille
+      offset: "-2:00:00"
+  conditions:
+    - condition: template
+      value_template: "{{ 'vacances' in trigger.calendar_event.summary | lower }}"
+  actions:
+    - action: simaway.start
+      data:
+        start_at: "{{ trigger.calendar_event.start }}"
+
+# 2. Proposer la simulation par notification quand tout le monde part
+#    (alternative à l'option « démarrage automatique »).
+- alias: "SimAway – proposer la simulation au départ"
+  triggers:
+    - trigger: numeric_state
+      entity_id: zone.home
+      below: 1
+      for: "00:05:00"
+  actions:
+    - action: notify.mobile_app_mon_telephone
+      data:
+        message: "Tout le monde est parti. Activer la simulation de présence ?"
+        data:
+          actions:
+            - action: SIMAWAY_START
+              title: "Oui, démarrer"
+- alias: "SimAway – réponse notification"
+  triggers:
+    - trigger: event
+      event_type: mobile_app_notification_action
+      event_data:
+        action: SIMAWAY_START
+  actions:
+    - action: simaway.start

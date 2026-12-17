@@ -1,0 +1,31 @@
+# Carte de tableau de bord (Lovelace) : Modifier le tableau de bord > Ajouter une carte > Manuel.
+# Adaptez les entity_id si votre installation est en anglais (ex. switch.simulateur_de_presence_presence_simulation).
+type: vertical-stack
+cards:
+  - type: tile
+    entity: switch.simulateur_de_presence_simulation_de_presence
+    name: Simulation de présence
+    features:
+      - type: toggle
+  - type: entities
+    entities:
+      - entity: sensor.simulateur_de_presence_etat
+      - entity: sensor.simulateur_de_presence_prochaine_action
+        format: relative
+      - entity: datetime.simulateur_de_presence_demarrage_programme
+        name: Démarrer à…
+      - entity: switch.simulateur_de_presence_mode_test_accelere
+      - entity: button.simulateur_de_presence_apercu_du_planning
+  - type: markdown
+    title: Prochaines actions
+    content: >
+      {% set s = 'sensor.simulateur_de_presence_etat' %}
+      {% if is_state(s, 'test') %}🧪 **Test en cours** – heure simulée :
+      {{ state_attr(s, 'simulated_time') }} (×{{ state_attr(s, 'test_speed') | int }}){% endif %}
+      {% for a in state_attr(s, 'upcoming') or [] %}
+      - `{{ a.when }}` **{{ a.area or 'Sans pièce' }}** · {{ state_attr(a.entity_id, 'friendly_name') or a.entity_id }}
+        → {{ {'turn_on': 'allumer', 'turn_off': 'éteindre', 'open_cover': 'ouvrir', 'close_cover': 'fermer'}[a.action] }}
+        _({{ a.reason }})_
+      {% else %}
+      Aucune action programmée.
+      {% endfor %}

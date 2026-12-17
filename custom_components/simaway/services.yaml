@@ -1,0 +1,52 @@
+start:
+  fields:
+    start_at:
+      example: "2026-12-24 17:30:00"
+      selector:
+        datetime:
+    delay:
+      example: 30
+      selector:
+        number:
+          min: 0
+          max: 10080
+          unit_of_measurement: min
+          mode: box
+stop:
+  fields:
+    restore:
+      selector:
+        boolean:
+test:
+  fields:
+    period:
+      selector:
+        select:
+          translation_key: period
+          options:
+            - evening
+            - morning
+            - full_day
+    speed:
+      example: 30
+      selector:
+        number:
+          min: 1
+          max: 600
+          mode: box
+    dry_run:
+      selector:
+        boolean:
+preview:
+  fields:
+    hours:
+      default: 24
+      selector:
+        number:
+          min: 1
+          max: 72
+          unit_of_measurement: h
+    notify:
+      default: true
+      selector:
+        boolean:
