@@ -26,6 +26,7 @@ test:
           options:
             - evening
             - morning
+            - daytime
             - full_day
     speed:
       example: 30

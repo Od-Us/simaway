@@ -280,3 +280,54 @@ async def test_garden_and_constraints_in_preview(hass: HomeAssistant, setup):
             assert "20:00" <= a["time"] <= "22:00"
     days = {a["day"] for a in actions}
     assert len(days) >= 2  # aperçu sur 48 h
+
+
+async def test_daytime_media_player_plays_stream(hass: HomeAssistant, setup, freezer: FrozenDateTimeFactory):
+    entry, _ = setup
+    features = 4 | 128 | 256 | 512 | 4096  # volume, on, off, play_media, stop
+    hass.states.async_set("media_player.enceinte", "off", {"supported_features": features, "volume_level": 0.6})
+    mp = {s: async_mock_service(hass, "media_player", s) for s in ("turn_on", "turn_off", "volume_set", "play_media", "media_stop")}
+    hass.config_entries.async_update_entry(
+        entry,
+        options={
+            **entry.options,
+            "daytime_devices": ["media_player.enceinte"],
+            "daytime_level": "high",
+            "media_content_id": "http://radio.example/live.mp3",
+            "media_volume": 25,
+        },
+    )
+    await hass.async_block_till_done()
+    await hass.services.async_call(DOMAIN, "test", {"period": "daytime", "speed": 600}, blocking=True)
+    for _ in range(40):
+        freezer.tick(timedelta(seconds=5))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+        if mp["volume_set"] and hass.states.get("media_player.enceinte").attributes["volume_level"] == 0.6:
+            # l'enceinte (simulée) applique le volume demandé
+            hass.states.async_set("media_player.enceinte", "playing", {"supported_features": features, "volume_level": 0.25})
+    assert mp["turn_on"] and mp["play_media"] and mp["media_stop"] and mp["turn_off"]
+    assert mp["play_media"][0].data["media_content_id"] == "http://radio.example/live.mp3"
+    assert mp["volume_set"][0].data["volume_level"] == 0.25
+    # fin du test : le volume d'origine est restauré
+    assert mp["volume_set"][-1].data["volume_level"] == 0.6
+    assert hass.states.get("sensor.simulateur_de_presence_status").state == "off"
+
+
+async def test_config_flow_daytime_step(hass: HomeAssistant):
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"daytime_devices": ["media_player.enceinte", "switch.prise_tv"]}
+    )
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"(sans pièce)": "living"})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})  # contraintes
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})  # habitudes
+    assert result["step_id"] == "daytime"
+    assert "media_content_id" in result["data_schema"].schema
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"daytime_level": "low", "media_content_id": "http://x/y.mp3", "media_volume": 30}
+    )
+    assert result["step_id"] == "behavior"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["options"]["daytime_level"] == "low"
+    assert result["options"]["media_volume"] == 30

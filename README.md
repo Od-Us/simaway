@@ -6,6 +6,7 @@ habitudes réalistes (réveil, dîner, soirée, coucher), avec des **horaires qu
 varient chaque jour** et des **volets qui suivent le lever / coucher du soleil**.
 
 - ✅ Choix des appareils inclus (lumières, volets, prises, **éclairage du jardin**) depuis l'interface
+- ✅ **Activité en journée** concentrée sur les appareils sonores / audiovisuels (prise de TV ou de radio, enceintes, lecteurs multimédias)
 - ✅ **Plage de fonctionnement facultative par appareil** : jour uniquement, nuit uniquement ou créneau personnalisé
 - ✅ Coordination par pièce (zones Home Assistant) : on ne voit jamais toute la maison s'allumer d'un coup
 - ✅ Déclenchement manuel, **programmé à l'avance** (date/heure ou délai) ou **automatique au départ** de tous
@@ -30,10 +31,11 @@ Ensuite : *Paramètres → Appareils et services → Ajouter une intégration �
 
 | Étape | Contenu |
 |---|---|
-| **Appareils** | Lumières, volets, prises / interrupteurs (`switch`, `input_boolean`, `fan`) et **éclairage extérieur / jardin** (lumières ou prises) à inclure. |
+| **Appareils** | Lumières, volets, prises / interrupteurs (`switch`, `input_boolean`, `fan`), **appareils d'activité en journée** (prises de TV / radio, `media_player` : enceintes, TV connectées…) et **éclairage extérieur / jardin** (lumières ou prises) à inclure. |
 | **Pièces** | Rôle de chaque pièce détectée, deviné à partir de son nom (*Salon, Cuisine, Chambre, Salle de bain, Jardin, Terrasse…*) et modifiable : séjour, cuisine, chambre, salle de bain, autre, **extérieur / jardin**. |
 | **Plages de fonctionnement** | Facultatif, pour chaque appareil : *sans contrainte*, *jour uniquement* (lever → coucher du soleil), *nuit uniquement* (coucher → lever) ou *créneau personnalisé*. |
 | **Créneaux personnalisés** | Uniquement si un appareil utilise un créneau personnalisé : début et fin (le créneau peut passer minuit, ex. 22:00 → 06:00). |
+| **Activité en journée** | Uniquement si des appareils de journée sont choisis : niveau d'activité (aucune, faible, moyenne, élevée) et, pour les `media_player`, média à lire (ex. URL d'un flux radio), type et volume. |
 | **Habitudes** | Réveil (semaine / week-end), dîner, coucher (semaine / vendredi-samedi), variabilité ± minutes, décalages des volets par rapport au soleil, heure d'extinction de l'éclairage extérieur, éclairage extérieur au départ du matin. |
 | **Déclenchement & test** | Démarrage auto quand tout le monde est parti (entité de présence, `zone.home` par défaut) + délai, arrêt auto au retour, restauration de l'état initial, réglages par défaut du mode test. |
 
@@ -45,6 +47,7 @@ Chaque jour, SimAway simule le **parcours d'occupants** dans la maison :
 |---|---|
 | Réveil | Chambre(s) → salle de bain → cuisine (petit-déjeuner) → parfois séjour |
 | Matin | Ouverture des volets **après le lever du soleil**, pièce par pièce (chambres en dernier) |
+| Journée | **1 à 4 plages d'activité** (matinée, déjeuner, après-midi, fin d'après-midi) sur les appareils de journée : voir ci-dessous |
 | Retour | Séjour, 1 à 2 h avant le dîner |
 | Dîner | Cuisine (préparation puis repas) |
 | Soirée | Séjour + 1 à 3 courts passages (salle de bain, bureau…) |
@@ -64,6 +67,30 @@ Règles de réalisme :
 - les **prises** suivent l'occupation de leur pièce (ex. TV du salon pendant la soirée) ;
 - le week-end, réveil et coucher sont décalés ;
 - si la simulation démarre en pleine soirée, la maison est **remise dans l'état attendu** à cet instant (rattrapage étalé sur quelques minutes).
+
+### Activité en journée
+
+Une maison vide en journée se repère à son silence : la simulation anime donc la
+journée **uniquement avec les appareils d'activité** (TV, radio, enceintes), ce qui
+reste discret et crédible (pas de lumières en plein jour).
+
+- Selon le niveau choisi, 1-2 (faible), 2-3 (moyenne) ou 3-4 (élevée) plages par jour,
+  **une de plus le week-end**, réparties entre la matinée, le déjeuner, l'après-midi et la
+  fin d'après-midi, avec des horaires et des durées tirés au sort chaque jour.
+- **Un seul appareil à la fois**, en changeant d'appareil d'une plage à l'autre
+  (la radio de la cuisine le midi, la TV du salon l'après-midi…).
+- S'il fait déjà sombre (fin d'après-midi en hiver), **une lumière de la même pièce** s'allume aussi.
+- Ces appareils participent aussi aux moments de vie de leur pièce : radio au petit-déjeuner,
+  TV en soirée (souvent, pas systématiquement, jamais pour un simple passage).
+- **Prise connectée** (TV, poste de radio) : simplement allumée puis éteinte.
+- **Lecteur multimédia** (`media_player` : enceinte connectée, Sonos, Chromecast, TV…) :
+  allumage, réglage du volume, puis lecture du média configuré (par ex. l'URL d'un flux
+  de radio) ; à l'arrêt, lecture stoppée puis extinction. Le volume d'origine est restauré
+  à la fin d'un test. Les commandes sont adaptées à ce que chaque appareil sait faire.
+
+> Les enceintes **Bluetooth** doivent être pilotables depuis Home Assistant : soit
+> branchées sur une prise connectée (à déclarer comme prise), soit exposées comme
+> `media_player` (par ex. via un Raspberry Pi, une enceinte Wi-Fi ou un ampli connecté).
 
 ### Plages de fonctionnement par appareil
 
@@ -108,7 +135,7 @@ L'intégration installe automatiquement une carte **SimAway – Simulateur de pr
 
 Elle permet de démarrer / arrêter, de programmer le départ, de lancer un test
 (période, vitesse, à blanc), d'afficher la prochaine action en clair et
-l'**aperçu du planning des 48 h directement dans la carte** (🌳 = éclairage extérieur).
+l'**aperçu du planning des 48 h directement dans la carte** (🌳 = éclairage extérieur, 📺 / 🔊 = activité).
 
 ```yaml
 type: custom:simaway-card
@@ -144,7 +171,7 @@ Activez **Mode test (accéléré)** ou :
 ```yaml
 action: simaway.test
 data:
-  period: evening     # evening | morning | full_day
+  period: daytime     # evening | morning | daytime (8h30–18h) | full_day
   speed: 30           # ×30 : une heure simulée = 2 minutes
   dry_run: false      # true = aucun appareil piloté, tout est écrit dans le journal
 ```

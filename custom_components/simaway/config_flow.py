@@ -19,12 +19,17 @@ from .const import (
     CONF_COVER_OPEN_OFFSET,
     CONF_COVERS,
     CONF_DEPARTURE_DELAY,
+    CONF_DAYTIME_DEVICES,
+    CONF_DAYTIME_LEVEL,
     CONF_DINNER_TIME,
     CONF_GARDEN_LIGHTS,
     CONF_GARDEN_MORNING,
     CONF_GARDEN_OFF_TIME,
     CONF_JITTER,
     CONF_LIGHTS,
+    CONF_MEDIA_CONTENT_ID,
+    CONF_MEDIA_CONTENT_TYPE,
+    CONF_MEDIA_VOLUME,
     CONF_PRESENCE_ENTITY,
     CONF_RESTORE_ON_STOP,
     CONF_ROOMS,
@@ -42,7 +47,7 @@ from .const import (
     PERIODS,
 )
 from .engine import area_name
-from .planner import CONSTRAINT_CUSTOM, CONSTRAINT_NONE, CONSTRAINTS, ROLES, guess_role
+from .planner import DAYTIME_LEVELS, CONSTRAINT_CUSTOM, CONSTRAINT_NONE, CONSTRAINTS, ROLES, guess_role
 
 NO_AREA_LABEL = "(sans pièce)"
 
@@ -80,6 +85,9 @@ class _SimawaySteps:
                 vol.Optional(CONF_COVERS, default=self._get(CONF_COVERS)): _entities(["cover"]),
                 vol.Optional(CONF_SWITCHES, default=self._get(CONF_SWITCHES)): _entities(
                     ["switch", "input_boolean", "fan"]
+                ),
+                vol.Optional(CONF_DAYTIME_DEVICES, default=self._get(CONF_DAYTIME_DEVICES)): _entities(
+                    ["switch", "input_boolean", "media_player"]
                 ),
                 vol.Optional(CONF_GARDEN_LIGHTS, default=self._get(CONF_GARDEN_LIGHTS)): _entities(
                     ["light", "switch"]
@@ -180,6 +188,8 @@ class _SimawaySteps:
     async def async_step_schedule(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
             self._data.update(user_input)
+            if self._get(CONF_DAYTIME_DEVICES):
+                return await self.async_step_daytime()
             return await self.async_step_behavior()
         time_sel = selector.TimeSelector()
         schema = vol.Schema(
@@ -197,6 +207,35 @@ class _SimawaySteps:
             }
         )
         return self.async_show_form(step_id="schedule", data_schema=schema)
+
+    async def async_step_daytime(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Activité en journée : TV, radio, enceintes."""
+        if user_input is not None:
+            self._data.update(user_input)
+            self._data[CONF_MEDIA_VOLUME] = int(self._data.get(CONF_MEDIA_VOLUME, DEFAULTS[CONF_MEDIA_VOLUME]))
+            self._data.setdefault(CONF_MEDIA_CONTENT_ID, "")
+            return await self.async_step_behavior()
+        fields: dict = {
+            vol.Required(CONF_DAYTIME_LEVEL, default=self._get(CONF_DAYTIME_LEVEL)): selector.SelectSelector(
+                selector.SelectSelectorConfig(options=DAYTIME_LEVELS, translation_key="daytime_level")
+            ),
+        }
+        if any(e.startswith("media_player.") for e in self._get(CONF_DAYTIME_DEVICES)):
+            fields.update(
+                {
+                    vol.Optional(
+                        CONF_MEDIA_CONTENT_ID,
+                        description={"suggested_value": self._get(CONF_MEDIA_CONTENT_ID)},
+                    ): selector.TextSelector(),
+                    vol.Required(CONF_MEDIA_CONTENT_TYPE, default=self._get(CONF_MEDIA_CONTENT_TYPE)): selector.SelectSelector(
+                        selector.SelectSelectorConfig(options=["music", "audio/mpeg", "channel", "playlist", "url"], custom_value=True)
+                    ),
+                    vol.Required(CONF_MEDIA_VOLUME, default=self._get(CONF_MEDIA_VOLUME)): selector.NumberSelector(
+                        selector.NumberSelectorConfig(min=0, max=100, step=5, unit_of_measurement="%", mode=selector.NumberSelectorMode.SLIDER)
+                    ),
+                }
+            )
+        return self.async_show_form(step_id="daytime", data_schema=vol.Schema(fields))
 
     async def async_step_behavior(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:

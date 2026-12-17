@@ -10,11 +10,12 @@
     "step": {
       "devices": {
         "title": "Devices to include",
-        "description": "Choose the devices the simulator may control. Home Assistant areas are used to coordinate the simulation room by room. Outdoor lighting (lights or plugs) turns on at dusk in the early evening.",
+        "description": "Choose the devices the simulator may control. Home Assistant areas are used to coordinate the simulation room by room. Outdoor lighting (lights or plugs) turns on at dusk in the early evening. Daytime activity devices (TV or radio plugs, speakers, media players) bring the house to life during the day.",
         "data": {
           "lights": "Lights",
           "covers": "Covers / shutters",
           "switches": "Plugs / switches",
+          "daytime_devices": "Daytime activity devices (TV, radio, speakers…)",
           "garden_lights": "Outdoor / garden lighting"
         }
       },
@@ -46,6 +47,16 @@
           "garden_morning": "Turn the outdoor lighting on when leaving in the morning if it is still dark"
         }
       },
+      "daytime": {
+        "title": "Daytime activity",
+        "description": "During the day the simulation occasionally turns on **one** activity device (TV, radio, speaker): mid-morning, lunch, afternoon, late afternoon. Weekends get one more slot. If it is dark (winter late afternoon), a light in the room is turned on too.\n\nFor a speaker or media player, enter the media to play, e.g. a radio stream URL. Without media, the device is just turned on or resumed.",
+        "data": {
+          "daytime_level": "Daytime activity level",
+          "media_content_id": "Media to play (radio stream URL, playlist…)",
+          "media_content_type": "Media type",
+          "media_volume": "Playback volume"
+        }
+      },
       "behavior": {
         "title": "Triggering and test mode",
         "data": {
@@ -69,11 +80,12 @@
     "step": {
       "devices": {
         "title": "Devices to include",
-        "description": "Choose the devices the simulator may control. Outdoor lighting (lights or plugs) turns on at dusk in the early evening.",
+        "description": "Choose the devices the simulator may control. Outdoor lighting (lights or plugs) turns on at dusk in the early evening. Daytime activity devices (TV or radio plugs, speakers, media players) bring the house to life during the day.",
         "data": {
           "lights": "Lights",
           "covers": "Covers / shutters",
           "switches": "Plugs / switches",
+          "daytime_devices": "Daytime activity devices (TV, radio, speakers…)",
           "garden_lights": "Outdoor / garden lighting"
         }
       },
@@ -103,6 +115,16 @@
           "cover_close_offset": "Close covers X min after sunset",
           "garden_off_time": "Outdoor lighting off time (± variability)",
           "garden_morning": "Turn the outdoor lighting on when leaving in the morning if it is still dark"
+        }
+      },
+      "daytime": {
+        "title": "Daytime activity",
+        "description": "During the day the simulation occasionally turns on **one** activity device (TV, radio, speaker): mid-morning, lunch, afternoon, late afternoon. Weekends get one more slot. If it is dark (winter late afternoon), a light in the room is turned on too.\n\nFor a speaker or media player, enter the media to play, e.g. a radio stream URL. Without media, the device is just turned on or resumed.",
+        "data": {
+          "daytime_level": "Daytime activity level",
+          "media_content_id": "Media to play (radio stream URL, playlist…)",
+          "media_content_type": "Media type",
+          "media_volume": "Playback volume"
         }
       },
       "behavior": {
@@ -135,7 +157,8 @@
       "options": {
         "evening": "Evening",
         "morning": "Morning",
-        "full_day": "Full day"
+        "daytime": "Daytime (8:30–18:00)",
+        "full_day": "Full 24 h"
       }
     },
     "constraint": {
@@ -144,6 +167,14 @@
         "day": "Daytime only",
         "night": "Night only",
         "custom": "Custom slot"
+      }
+    },
+    "daytime_level": {
+      "options": {
+        "off": "None",
+        "low": "Low (1–2 slots a day)",
+        "medium": "Medium (2–3 slots)",
+        "high": "High (3–4 slots)"
       }
     }
   },

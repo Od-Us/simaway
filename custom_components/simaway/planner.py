@@ -27,6 +27,21 @@ KIND_LIGHT = "light"
 KIND_COVER = "cover"
 KIND_SWITCH = "switch"
 KIND_GARDEN = "garden"  # éclairage extérieur (lumière ou prise)
+KIND_MEDIA = "media"  # TV, radio, enceinte : animation en journée (prise ou media_player)
+
+DAYTIME_OFF = "off"
+DAYTIME_LOW = "low"
+DAYTIME_MEDIUM = "medium"
+DAYTIME_HIGH = "high"
+DAYTIME_LEVELS = [DAYTIME_OFF, DAYTIME_LOW, DAYTIME_MEDIUM, DAYTIME_HIGH]
+_DAYTIME_BLOCKS = {DAYTIME_OFF: (0, 0), DAYTIME_LOW: (1, 2), DAYTIME_MEDIUM: (2, 3), DAYTIME_HIGH: (3, 4)}
+# Créneaux types d'activité en journée : (début au plus tôt, au plus tard, durée min, max, motif)
+_DAYTIME_SLOTS = (
+    (time(9, 30), time(11, 0), 30, 90, "matinée"),
+    (time(11, 45), time(12, 40), 40, 90, "déjeuner"),
+    (time(14, 0), time(15, 30), 45, 120, "après-midi"),
+    (time(16, 15), time(17, 15), 20, 60, "fin d'après-midi"),
+)
 
 ROLE_LIVING = "living"
 ROLE_KITCHEN = "kitchen"
@@ -123,7 +138,7 @@ class Device:
     """Un appareil piloté par le simulateur."""
 
     entity_id: str
-    kind: str  # light / cover / switch / garden
+    kind: str  # light / cover / switch / garden / media
     area: str = NO_AREA  # nom de la pièce
     constraint: Constraint | None = None
 
@@ -145,6 +160,9 @@ class ScheduleConfig:
     garden_off_time: time = time(22, 30)  # extinction de l'éclairage extérieur (± aléa)
     garden_morning: bool = True  # éclairage extérieur au départ du matin s'il fait nuit
     garden_outing_probability: float = 0.4  # courte sortie au jardin le soir
+    daytime_level: str = DAYTIME_MEDIUM  # activité en journée (appareils « journée »)
+    media_session_probability: float = 0.7  # TV/radio allumée pendant une session (matin, soir)
+    media_min_session: int = 15  # minutes : pas de TV/radio pour un simple passage
 
 
 @dataclass(frozen=True, order=True)
@@ -338,12 +356,18 @@ class Planner:
             rng, day, tz, sunrise, sunset, wake, breakfast_end, home_from, bed, jitter
         ) if self.garden else []
 
+        # ------------------------------------------------- activité en journée
+        daytime = self._daytime_sessions(rng, day, tz, breakfast_end, home_from, weekend_morning)
+
         # ------------------------------------------------------ conversion
         actions: list[Action] = list(garden_actions)
         dawn_end = sunrise + timedelta(minutes=cfg.darkness_margin)
         dusk_start = sunset - timedelta(minutes=cfg.darkness_margin)
         for area, merged in self._merge(sessions).items():
             actions += self._session_actions(rng, area, merged, dawn_end, dusk_start)
+        for session, device in daytime:
+            actions += self._session_actions(rng, session.area, [session], dawn_end, dusk_start, only_media=device)
+        actions = self._normalize(actions)
         actions += self._cover_actions(rng, open_at, SERVICE_OPEN, "ouverture des volets", morning=True)
         actions += self._cover_actions(rng, close_at, SERVICE_CLOSE, "fermeture des volets", morning=False)
         if self.constraints:
@@ -450,6 +474,68 @@ class Planner:
                 merged.append(Session(session.area, session.start, session.end, session.reason))
         return by_area
 
+    def _daytime_sessions(
+        self,
+        rng: random.Random,
+        day: date,
+        tz: tzinfo,
+        not_before: datetime,
+        not_after: datetime,
+        weekend: bool,
+    ) -> list[tuple[Session, Device]]:
+        """Quelques plages d'activité en journée, chacune sur UN appareil « journée »."""
+        media = [d for d in self.devices if d.kind == KIND_MEDIA]
+        low, high = _DAYTIME_BLOCKS.get(self.config.daytime_level, (0, 0))
+        if not media or high == 0:
+            return []
+        count = min(len(_DAYTIME_SLOTS), rng.randint(low, high) + (1 if weekend else 0))
+        slots = sorted(rng.sample(range(len(_DAYTIME_SLOTS)), count))
+        result: list[tuple[Session, Device]] = []
+        last_end = not_before + self._minutes(rng, 20, 40)
+        previous: Device | None = None
+        for index in slots:
+            earliest, latest, dmin, dmax, label = _DAYTIME_SLOTS[index]
+            start = self._at(day, earliest, tz) + timedelta(
+                minutes=rng.uniform(0, (datetime.combine(day, latest) - datetime.combine(day, earliest)).seconds / 60)
+            )
+            start = max(start, last_end + self._minutes(rng, 10, 25))
+            end = start + self._minutes(rng, dmin, dmax)
+            if index + 1 < len(_DAYTIME_SLOTS):  # ne déborde pas sur le créneau suivant
+                end = min(end, self._at(day, _DAYTIME_SLOTS[index + 1][0], tz))
+            end = min(end, not_after - self._minutes(rng, 10, 20))
+            if end - start < timedelta(minutes=15):
+                continue
+            # Varie les appareils d'un créneau à l'autre.
+            choices = [d for d in media if d != previous] or media
+            device = rng.choice(choices)
+            previous = device
+            result.append((Session(device.area, start, end, f"journée · {label}"), device))
+            last_end = end
+        return result
+
+    @staticmethod
+    def _normalize(actions: list[Action]) -> list[Action]:
+        """Fusionne les périodes d'allumage qui se chevauchent pour un même appareil."""
+        result: list[Action] = []
+        by_entity: dict[str, list[Action]] = {}
+        for action in sorted(actions):
+            by_entity.setdefault(action.entity_id, []).append(action)
+        for entity_actions in by_entity.values():
+            if entity_actions[0].domain == "cover":
+                result += entity_actions
+                continue
+            depth = 0
+            for action in entity_actions:
+                if action.is_on:
+                    if depth == 0:
+                        result.append(action)
+                    depth += 1
+                elif depth > 0:
+                    depth -= 1
+                    if depth == 0:
+                        result.append(action)
+        return result
+
     def _session_actions(
         self,
         rng: random.Random,
@@ -457,10 +543,15 @@ class Planner:
         sessions: list[Session],
         dawn_end: datetime,
         dusk_start: datetime,
+        only_media: Device | None = None,
     ) -> list[Action]:
         devices = self.areas.get(area, [])
         lights = [d for d in devices if d.kind == KIND_LIGHT]
         switches = [d for d in devices if d.kind == KIND_SWITCH]
+        media = [d for d in devices if d.kind == KIND_MEDIA]
+        if only_media is not None:
+            # Activité de journée : l'appareil choisi seul (+ une lumière s'il fait sombre).
+            switches, media = [], [only_media]
         actions: list[Action] = []
         min_len = timedelta(minutes=2)
 
@@ -474,8 +565,8 @@ class Planner:
                 windows.append((session.start, min(session.end, dawn_end)))
             if session.end > dusk_start:
                 windows.append((max(session.start, dusk_start), session.end))
-            if lights:
-                chosen = rng.sample(lights, rng.randint(1, len(lights)))
+            if lights and any(end - start >= min_len for start, end in windows):
+                chosen = rng.sample(lights, 1 if only_media else rng.randint(1, len(lights)))
                 for start, end in windows:
                     if end - start < min_len:
                         continue
@@ -487,6 +578,16 @@ class Planner:
                 for plug in switches:
                     actions.append(Action(session.start + seconds(60), plug.entity_id, SERVICE_ON, area, session.reason))
                     actions.append(Action(session.end + seconds(30), plug.entity_id, SERVICE_OFF, area, session.reason))
+            # TV / radio : toujours pour une activité de journée ; souvent pendant
+            # les sessions assez longues (petit-déjeuner, soirée), jamais pour un passage.
+            if media and session.end - session.start >= timedelta(minutes=self.config.media_min_session):
+                for device in media:
+                    if only_media is None and rng.random() >= self.config.media_session_probability:
+                        continue
+                    start = session.start + timedelta(minutes=rng.uniform(1, 5))
+                    end = session.end - timedelta(minutes=rng.uniform(0, 3))
+                    actions.append(Action(start, device.entity_id, SERVICE_ON, area, session.reason))
+                    actions.append(Action(end, device.entity_id, SERVICE_OFF, area, session.reason))
         return actions
 
     def _cover_actions(

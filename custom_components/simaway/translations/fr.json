@@ -10,11 +10,12 @@
     "step": {
       "devices": {
         "title": "Appareils à inclure",
-        "description": "Choisissez les appareils que le simulateur pourra piloter. Les pièces (zones) définies dans Home Assistant servent à coordonner la simulation. L'éclairage extérieur (lumières ou prises) s'allume à la tombée de la nuit en début de soirée.",
+        "description": "Choisissez les appareils que le simulateur pourra piloter. Les pièces (zones) définies dans Home Assistant servent à coordonner la simulation. L'éclairage extérieur (lumières ou prises) s'allume à la tombée de la nuit en début de soirée. Les appareils d'activité en journée (prises de TV ou de radio, enceintes, lecteurs multimédias) animent la maison en journée.",
         "data": {
           "lights": "Lumières",
           "covers": "Volets",
           "switches": "Prises / interrupteurs",
+          "daytime_devices": "Appareils d'activité en journée (TV, radio, enceintes…)",
           "garden_lights": "Éclairage extérieur / jardin"
         }
       },
@@ -44,6 +45,16 @@
           "cover_close_offset": "Fermeture des volets : X min après le coucher du soleil",
           "garden_off_time": "Extinction de l'éclairage extérieur (± variabilité)",
           "garden_morning": "Allumer l'éclairage extérieur au départ du matin s'il fait encore nuit"
+        }
+      },
+      "daytime": {
+        "title": "Activité en journée",
+        "description": "En journée, la simulation allume par moments **un seul** appareil d'activité (TV, radio, enceinte) : matinée, déjeuner, après-midi, fin d'après-midi. Le week-end compte une plage de plus. S'il fait sombre (fin d'après-midi en hiver), une lumière de la pièce s'allume aussi.\n\nPour une enceinte ou un lecteur (media_player), indiquez le média à lire, par exemple l'URL d'un flux radio. Sans média, l'appareil est simplement allumé ou relancé.",
+        "data": {
+          "daytime_level": "Niveau d'activité en journée",
+          "media_content_id": "Média à lire (URL d'un flux radio, playlist…)",
+          "media_content_type": "Type de média",
+          "media_volume": "Volume de lecture"
         }
       },
       "behavior": {
@@ -69,11 +80,12 @@
     "step": {
       "devices": {
         "title": "Appareils à inclure",
-        "description": "Choisissez les appareils que le simulateur pourra piloter. L'éclairage extérieur (lumières ou prises) s'allume à la tombée de la nuit en début de soirée.",
+        "description": "Choisissez les appareils que le simulateur pourra piloter. L'éclairage extérieur (lumières ou prises) s'allume à la tombée de la nuit en début de soirée. Les appareils d'activité en journée (prises de TV ou de radio, enceintes, lecteurs multimédias) animent la maison en journée.",
         "data": {
           "lights": "Lumières",
           "covers": "Volets",
           "switches": "Prises / interrupteurs",
+          "daytime_devices": "Appareils d'activité en journée (TV, radio, enceintes…)",
           "garden_lights": "Éclairage extérieur / jardin"
         }
       },
@@ -103,6 +115,16 @@
           "cover_close_offset": "Fermeture des volets : X min après le coucher du soleil",
           "garden_off_time": "Extinction de l'éclairage extérieur (± variabilité)",
           "garden_morning": "Allumer l'éclairage extérieur au départ du matin s'il fait encore nuit"
+        }
+      },
+      "daytime": {
+        "title": "Activité en journée",
+        "description": "En journée, la simulation allume par moments **un seul** appareil d'activité (TV, radio, enceinte) : matinée, déjeuner, après-midi, fin d'après-midi. Le week-end compte une plage de plus. S'il fait sombre (fin d'après-midi en hiver), une lumière de la pièce s'allume aussi.\n\nPour une enceinte ou un lecteur (media_player), indiquez le média à lire, par exemple l'URL d'un flux radio. Sans média, l'appareil est simplement allumé ou relancé.",
+        "data": {
+          "daytime_level": "Niveau d'activité en journée",
+          "media_content_id": "Média à lire (URL d'un flux radio, playlist…)",
+          "media_content_type": "Type de média",
+          "media_volume": "Volume de lecture"
         }
       },
       "behavior": {
@@ -135,7 +157,8 @@
       "options": {
         "evening": "Soirée",
         "morning": "Matin",
-        "full_day": "Journée complète"
+        "daytime": "Journée (8h30–18h)",
+        "full_day": "24 h complètes"
       }
     },
     "constraint": {
@@ -144,6 +167,14 @@
         "day": "Jour uniquement",
         "night": "Nuit uniquement",
         "custom": "Créneau personnalisé"
+      }
+    },
+    "daytime_level": {
+      "options": {
+        "off": "Aucune",
+        "low": "Faible (1 à 2 plages par jour)",
+        "medium": "Moyenne (2 à 3 plages)",
+        "high": "Élevée (3 à 4 plages)"
       }
     }
   },

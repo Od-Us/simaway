@@ -10,6 +10,7 @@ CONF_LIGHTS = "lights"
 CONF_COVERS = "covers"
 CONF_SWITCHES = "switches"
 CONF_GARDEN_LIGHTS = "garden_lights"
+CONF_DAYTIME_DEVICES = "daytime_devices"  # TV, radio, enceintes (prises ou media_player)
 CONF_ROOMS = "rooms"  # {nom de pièce: rôle}
 CONF_CONSTRAINTS = "constraints"  # {entity_id: {"mode": ..., "start": "HH:MM:SS", "end": ...}}
 
@@ -24,6 +25,12 @@ CONF_COVER_OPEN_OFFSET = "cover_open_offset"
 CONF_COVER_CLOSE_OFFSET = "cover_close_offset"
 CONF_GARDEN_OFF_TIME = "garden_off_time"
 CONF_GARDEN_MORNING = "garden_morning"
+
+# Activité en journée
+CONF_DAYTIME_LEVEL = "daytime_level"
+CONF_MEDIA_CONTENT_ID = "media_content_id"
+CONF_MEDIA_CONTENT_TYPE = "media_content_type"
+CONF_MEDIA_VOLUME = "media_volume"
 
 # Présence / comportement
 CONF_AUTO_START = "auto_start"
@@ -42,6 +49,7 @@ DEFAULTS: dict = {
     CONF_COVERS: [],
     CONF_SWITCHES: [],
     CONF_GARDEN_LIGHTS: [],
+    CONF_DAYTIME_DEVICES: [],
     CONF_ROOMS: {},
     CONF_CONSTRAINTS: {},
     CONF_WAKE_TIME: "07:00:00",
@@ -54,6 +62,10 @@ DEFAULTS: dict = {
     CONF_COVER_CLOSE_OFFSET: 15,
     CONF_GARDEN_OFF_TIME: "22:30:00",
     CONF_GARDEN_MORNING: True,
+    CONF_DAYTIME_LEVEL: "medium",
+    CONF_MEDIA_CONTENT_ID: "",
+    CONF_MEDIA_CONTENT_TYPE: "music",
+    CONF_MEDIA_VOLUME: 25,
     CONF_AUTO_START: False,
     CONF_PRESENCE_ENTITY: "zone.home",
     CONF_DEPARTURE_DELAY: 10,
@@ -72,8 +84,9 @@ STATES = [STATE_OFF, STATE_SCHEDULED, STATE_ACTIVE, STATE_TEST]
 
 PERIOD_EVENING = "evening"
 PERIOD_MORNING = "morning"
+PERIOD_DAYTIME = "daytime"
 PERIOD_FULL_DAY = "full_day"
-PERIODS = [PERIOD_EVENING, PERIOD_MORNING, PERIOD_FULL_DAY]
+PERIODS = [PERIOD_EVENING, PERIOD_MORNING, PERIOD_DAYTIME, PERIOD_FULL_DAY]
 
 SOURCE_MANUAL = "manual"
 SOURCE_SCHEDULED = "scheduled"
@@ -90,4 +103,4 @@ SERVICE_PREVIEW = "preview"
 PLATFORMS = ["switch", "sensor", "button", "datetime"]
 
 # Listes d'appareils (dans l'ordre de l'assistant)
-DEVICE_KEYS = [CONF_LIGHTS, CONF_COVERS, CONF_SWITCHES, CONF_GARDEN_LIGHTS]
+DEVICE_KEYS = [CONF_LIGHTS, CONF_COVERS, CONF_SWITCHES, CONF_DAYTIME_DEVICES, CONF_GARDEN_LIGHTS]

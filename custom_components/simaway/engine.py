@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import random
 from collections.abc import Callable
@@ -36,12 +37,17 @@ from .const import (
     CONF_COVER_OPEN_OFFSET,
     CONF_COVERS,
     CONF_DEPARTURE_DELAY,
+    CONF_DAYTIME_DEVICES,
+    CONF_DAYTIME_LEVEL,
     CONF_DINNER_TIME,
     CONF_GARDEN_LIGHTS,
     CONF_GARDEN_MORNING,
     CONF_GARDEN_OFF_TIME,
     CONF_JITTER,
     CONF_LIGHTS,
+    CONF_MEDIA_CONTENT_ID,
+    CONF_MEDIA_CONTENT_TYPE,
+    CONF_MEDIA_VOLUME,
     CONF_PRESENCE_ENTITY,
     CONF_RESTORE_ON_STOP,
     CONF_ROOMS,
@@ -58,6 +64,7 @@ from .const import (
     EVENT_ACTION,
     EVENT_STATE,
     PERIOD_EVENING,
+    PERIOD_DAYTIME,
     PERIOD_MORNING,
     SOURCE_MANUAL,
     SOURCE_PRESENCE,
@@ -70,6 +77,7 @@ from .planner import (
     KIND_COVER,
     KIND_GARDEN,
     KIND_LIGHT,
+    KIND_MEDIA,
     KIND_SWITCH,
     NO_AREA,
     Action,
@@ -93,7 +101,13 @@ def _parse_time(value: str | time) -> time:
 
 
 VERBS = {"turn_on": "Allumer", "turn_off": "Éteindre", "open_cover": "Ouvrir", "close_cover": "Fermer"}
-ICONS = {"light": "💡", "cover": "🪟", "switch": "🔌", "input_boolean": "🔌", "fan": "🌀"}
+ICONS = {"light": "💡", "cover": "🪟", "switch": "🔌", "input_boolean": "🔌", "fan": "🌀", "media_player": "🔊"}
+MEDIA_ON_STATES = ("on", "playing", "buffering")
+
+# media_player : fonctionnalités (MediaPlayerEntityFeature)
+MP_PAUSE, MP_VOLUME_SET, MP_TURN_ON, MP_TURN_OFF = 1, 4, 128, 256
+MP_PLAY_MEDIA, MP_STOP, MP_PLAY = 512, 4096, 16384
+MEDIA_TIMEOUT = 15
 DAYS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
 
 
@@ -129,6 +143,7 @@ class SimawayEngine:
 
         self._queue: list[Action] = []
         self._garden_ids: set[str] = set()
+        self._media_ids: set[str] = set()
         self._dry_run = False
         self._snapshot: dict[str, dict[str, Any]] = {}
         self._listeners: list[Callable[[], None]] = []
@@ -163,6 +178,7 @@ class SimawayEngine:
     def devices(self) -> list[Device]:
         kinds = (
             (CONF_GARDEN_LIGHTS, KIND_GARDEN),  # prioritaire si un appareil est dans deux listes
+            (CONF_DAYTIME_DEVICES, KIND_MEDIA),
             (CONF_LIGHTS, KIND_LIGHT),
             (CONF_COVERS, KIND_COVER),
             (CONF_SWITCHES, KIND_SWITCH),
@@ -189,9 +205,11 @@ class SimawayEngine:
             cover_close_offset=int(self.opt(CONF_COVER_CLOSE_OFFSET)),
             garden_off_time=_parse_time(self.opt(CONF_GARDEN_OFF_TIME)),
             garden_morning=bool(self.opt(CONF_GARDEN_MORNING)),
+            daytime_level=self.opt(CONF_DAYTIME_LEVEL),
         )
         planner = Planner(self.devices(), dict(self.opt(CONF_ROOMS)), config, seed=self.entry.entry_id)
         self._garden_ids = {d.entity_id for d in planner.garden}
+        self._media_ids = {d.entity_id for d in planner.devices if d.kind == KIND_MEDIA}
         return planner
 
     def plan_day(self, day: date, planner: Planner | None = None) -> list[Action]:
@@ -366,6 +384,8 @@ class SimawayEngine:
             return True
         if action.domain == "cover":
             return state.state == ("open" if action.is_on else "closed")
+        if action.domain == "media_player":
+            return (state.state in MEDIA_ON_STATES) == action.is_on
         return state.state == ("on" if action.is_on else "off")
 
     async def async_stop(self, restore: bool | None = None) -> None:
@@ -413,6 +433,11 @@ class SimawayEngine:
             actions = [a for a in actions if a.when >= noon]
         elif period == PERIOD_MORNING:
             actions = [a for a in actions if a.when < noon]
+        elif period == PERIOD_DAYTIME:
+            tz = dt_util.get_default_time_zone()
+            begin = datetime.combine(today, time(8, 30), tzinfo=tz)
+            end = datetime.combine(today, time(18), tzinfo=tz)
+            actions = [a for a in actions if begin <= a.when < end]
         if not actions:
             raise HomeAssistantError("Aucune action à simuler pour cette période")
 
@@ -502,11 +527,58 @@ class SimawayEngine:
             _LOGGER.debug("%s indisponible, action ignorée", action.entity_id)
             return
         try:
-            await self.hass.services.async_call(
-                action.domain, action.service, {ATTR_ENTITY_ID: action.entity_id}, blocking=False
-            )
+            if action.domain == "media_player":
+                await self._async_media(action.entity_id, action.is_on)
+            else:
+                await self.hass.services.async_call(
+                    action.domain, action.service, {ATTR_ENTITY_ID: action.entity_id}, blocking=False
+                )
         except Exception:  # noqa: BLE001 - une erreur d'appareil ne doit pas stopper la simulation
             _LOGGER.exception("Échec de l'action %s sur %s", action.service, action.entity_id)
+
+    async def _async_media(self, entity_id: str, turn_on: bool, volume: float | None = None) -> None:
+        """Pilote un lecteur (enceinte, TV...) selon ce qu'il sait faire.
+
+        Allumage : allume, règle le volume, puis lance le média configuré
+        (ex. flux d'une radio) — à défaut, reprend la lecture.
+        Extinction : arrête la lecture puis éteint si possible.
+        """
+        state = self.hass.states.get(entity_id)
+        features = int(state.attributes.get("supported_features", 0)) if state else 0
+        target = {ATTR_ENTITY_ID: entity_id}
+
+        async def call(service: str, **data: Any) -> None:
+            try:
+                async with asyncio.timeout(MEDIA_TIMEOUT):
+                    await self.hass.services.async_call("media_player", service, {**target, **data}, blocking=True)
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.warning("%s : media_player.%s a échoué (%s)", entity_id, service, err)
+
+        if not turn_on:
+            if features & MP_STOP:
+                await call("media_stop")
+            elif features & MP_PAUSE:
+                await call("media_pause")
+            if features & MP_TURN_OFF:
+                await call("turn_off")
+            return
+        if features & MP_TURN_ON and state and state.state == "off":
+            await call("turn_on")
+        if volume is None:
+            volume = int(self.opt(CONF_MEDIA_VOLUME)) / 100
+        if features & MP_VOLUME_SET:
+            await call("volume_set", volume_level=volume)
+        content = (self.opt(CONF_MEDIA_CONTENT_ID) or "").strip()
+        if content and features & MP_PLAY_MEDIA:
+            await call(
+                "play_media",
+                media_content_id=content,
+                media_content_type=self.opt(CONF_MEDIA_CONTENT_TYPE) or "music",
+            )
+        elif features & MP_PLAY:
+            await call("media_play")
+        elif not features & MP_TURN_ON:
+            _LOGGER.info("%s ne sait ni lire un média ni s'allumer : configurez un flux à lire", entity_id)
 
     # ------------------------------------------------------ snapshot/restore
     def _take_snapshot(self) -> dict[str, dict[str, Any]]:
@@ -517,6 +589,7 @@ class SimawayEngine:
             snapshot[entity_id] = {
                 "state": state.state,
                 "position": state.attributes.get("current_position"),
+                "volume": state.attributes.get("volume_level"),
             }
         return snapshot
 
@@ -527,6 +600,17 @@ class SimawayEngine:
             if current is None or saved["state"] in (STATE_UNAVAILABLE, STATE_UNKNOWN):
                 continue
             data: dict[str, Any] = {ATTR_ENTITY_ID: entity_id}
+            if domain == "media_player":
+                if saved["state"] not in MEDIA_ON_STATES and current.state in MEDIA_ON_STATES:
+                    await self._async_media(entity_id, False)
+                if saved.get("volume") is not None and current.attributes.get("volume_level") != saved["volume"]:
+                    try:
+                        await self.hass.services.async_call(
+                            "media_player", "volume_set", {**data, "volume_level": saved["volume"]}, blocking=False
+                        )
+                    except Exception:  # noqa: BLE001
+                        _LOGGER.exception("Impossible de restaurer le volume de %s", entity_id)
+                continue
             if domain == "cover":
                 if saved.get("position") is not None and current.attributes.get("current_position") is not None:
                     if current.attributes["current_position"] == saved["position"]:
@@ -609,7 +693,9 @@ class SimawayEngine:
             "name": self.entity_name(action.entity_id),
             "day": format_day(local.date()),
             "time": f"{local:%H:%M}",
-            "icon": "🌳" if action.entity_id in self._garden_ids else ICONS.get(action.domain, "•"),
+            "icon": "🌳" if action.entity_id in self._garden_ids
+            else "📺" if action.entity_id in self._media_ids and action.domain != "media_player"
+            else ICONS.get(action.domain, "•"),
             "verb": VERBS[action.service],
             "description": self.describe(action, with_time=False),
         }

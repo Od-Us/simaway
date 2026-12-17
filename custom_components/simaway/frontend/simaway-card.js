@@ -289,7 +289,7 @@ class SimawayCard extends HTMLElement {
                  <button class="warn" data-action="test" ${disabled}>Arrêter le test</button></div>`
               : `<div class="line">
                   <select data-field="period">
-                    ${[["evening", "Soirée"], ["morning", "Matin"], ["full_day", "Journée"]]
+                    ${[["evening", "Soirée"], ["morning", "Matin"], ["daytime", "Journée"], ["full_day", "24 h"]]
                       .map(([v, l]) => `<option value="${v}" ${f.period === v ? "selected" : ""}>${l}</option>`)
                       .join("")}
                   </select>
