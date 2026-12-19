@@ -178,7 +178,9 @@ async def test_resume_after_restart(hass: HomeAssistant, setup):
 
 @pytest.mark.freeze_time("2026-12-16 20:00:00+00:00")  # 21h à Paris : soirée au salon
 async def test_catch_up_when_leaving_in_the_evening(hass: HomeAssistant, setup, freezer: FrozenDateTimeFactory):
-    _, calls = setup
+    entry, calls = setup
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "discreet": False})
+    await hass.async_block_till_done()
     events = async_capture_events(hass, "simaway_action")
     hass.states.async_set("cover.salon", "open")
     await hass.services.async_call(DOMAIN, "start", {}, blocking=True)
@@ -343,3 +345,161 @@ async def test_config_flow_daytime_step(hass: HomeAssistant):
     assert result["options"]["media_volume"] == 30
     assert result["options"]["daytime_slots"][0] == {"earliest": "10:00:00", "latest": "10:30:00", "duration": 60}
     assert result["options"]["daytime_slots"][2]["duration"] == 0
+
+
+# ------------------------------------------------------------ confidentialité
+async def test_planning_attributes_not_recorded(hass: HomeAssistant, setup):
+    await hass.services.async_call(DOMAIN, "start", {}, blocking=True)
+    status = hass.states.get("sensor.simulateur_de_presence_status")
+    assert status.attributes["upcoming"]  # visibles en direct…
+    from homeassistant.helpers import entity_platform
+
+    entities = {
+        e.entity_id: e
+        for platform in entity_platform.async_get_platforms(hass, DOMAIN)
+        for e in platform.entities.values()
+    }
+    unrecorded = entities["sensor.simulateur_de_presence_status"]._unrecorded_attributes
+    # …mais jamais écrits dans l'historique
+    assert {"upcoming", "last_action", "scheduled_start", "started_at", "source"} <= unrecorded
+    assert {"description", "entity_id", "area", "reason"} <= entities[
+        "sensor.simulateur_de_presence_next_action"
+    ]._unrecorded_attributes
+
+
+async def test_discreet_mode_no_logbook_no_events(hass: HomeAssistant, setup, freezer: FrozenDateTimeFactory):
+    events = async_capture_events(hass, "simaway_action")
+    states = async_capture_events(hass, "simaway_state_changed")
+    await hass.services.async_call(DOMAIN, "start", {}, blocking=True)
+    for _ in range(30):
+        freezer.tick(timedelta(minutes=30))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+    assert not events and not states
+    # en test, les actions restent visibles
+    await hass.services.async_call(DOMAIN, "stop", {}, blocking=True)
+    await hass.services.async_call(DOMAIN, "test", {"speed": 600}, blocking=True)
+    for _ in range(40):
+        freezer.tick(timedelta(seconds=5))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+    assert events and all(e.data["test"] for e in events)
+
+
+async def test_seed_rotates_after_simulation(hass: HomeAssistant, setup):
+    def plan():
+        return [(a.when, a.entity_id, a.service) for a in engine.preview(48)]
+
+    engine = hass.config_entries.async_entries(DOMAIN)[0].runtime_data
+    before = plan()
+    assert plan() == before  # l'aperçu est stable…
+    await hass.services.async_call(DOMAIN, "start", {}, blocking=True)
+    assert plan() == before  # …et correspond à ce qui est exécuté
+    await hass.services.async_call(DOMAIN, "stop", {}, blocking=True)
+    assert plan() != before  # nouveau tirage pour le prochain départ
+
+
+# ------------------------------------------------------------ vigilance météo
+async def test_vigilance_closes_covers_until_end(hass: HomeAssistant, setup, freezer: FrozenDateTimeFactory):
+    entry, calls = setup
+    hass.states.async_set("sensor.vigilance", "Vert", {"Vent violent": "Vert"})
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "vigilance_entity": "sensor.vigilance"})
+    await hass.async_block_till_done()
+    hass.states.async_set("cover.salon", "open")
+    await hass.services.async_call(DOMAIN, "start", {}, blocking=True)
+    calls[("cover", "close_cover")].clear()
+    # Jaune : rien ne change
+    hass.states.async_set("sensor.vigilance", "Jaune", {"Vent violent": "Jaune"})
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.simulateur_de_presence_status").attributes["weather_alert"] is False
+    # Orange (dans un attribut Météo-France) : fermeture de tous les volets
+    hass.states.async_set("sensor.vigilance", "Orange", {"Vent violent": "Orange", "Orages": "Jaune"})
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.simulateur_de_presence_status").attributes["weather_alert"] is True
+    freezer.tick(timedelta(minutes=2))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    closes = calls[("cover", "close_cover")]
+    assert closes and {c.data["entity_id"] for c in closes} == {"cover.salon"}
+    # Pendant l'alerte : aucune ouverture ni mi-hauteur, sur 48 h
+    for _ in range(96):
+        freezer.tick(timedelta(minutes=30))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+    assert not calls[("cover", "open_cover")]
+
+
+async def test_vigilance_meteoalarm_red_and_threshold(hass: HomeAssistant):
+    from custom_components.simaway.engine import alert_level
+    from homeassistant.core import State
+
+    assert alert_level(State("binary_sensor.meteoalarm", "on", {"awareness_level": "4; red"})) == 4
+    assert alert_level(State("binary_sensor.meteoalarm", "off", {})) == 1
+    assert alert_level(State("sensor.vigilance", "Rouge", {})) == 4
+    assert alert_level(State("sensor.vigilance", "Jaune", {"friendly_name": "Orange county alert"})) == 2
+    assert alert_level(State("sensor.vigilance", "unavailable", {})) == 0
+
+
+async def test_vigilance_end_resumes_plan_and_half_height_execution(hass: HomeAssistant, setup):
+    from custom_components.simaway.planner import Action
+
+    entry, calls = setup
+    calls[("cover", "set_cover_position")] = async_mock_service(hass, "cover", "set_cover_position")
+    engine = entry.runtime_data
+    now = dt_util.utcnow()
+    # Volet sans réglage de position : la mi-hauteur est ignorée
+    hass.states.async_set("cover.salon", "open", {"supported_features": 3})
+    await engine._async_execute(Action(now, "cover.salon", "set_cover_position", "Salon", "test", 50))
+    assert not calls[("cover", "set_cover_position")]
+    # Volet positionnable : envoyé avec la position
+    hass.states.async_set("cover.salon", "open", {"supported_features": 15, "current_position": 100})
+    await engine._async_execute(Action(now, "cover.salon", "set_cover_position", "Salon", "test", 50))
+    await hass.async_block_till_done()
+    assert calls[("cover", "set_cover_position")][0].data == {"entity_id": "cover.salon", "position": 50}
+    # Pendant une vigilance, ni ouverture ni mi-hauteur
+    engine.weather_alert = True
+    await engine._async_execute(Action(now, "cover.salon", "open_cover", "Salon", "test"))
+    await engine._async_execute(Action(now, "cover.salon", "set_cover_position", "Salon", "test", 50))
+    await hass.async_block_till_done()
+    assert not calls[("cover", "open_cover")] and len(calls[("cover", "set_cover_position")]) == 1
+
+
+@pytest.mark.freeze_time("2026-12-16 10:00:00+00:00")  # 11h : volets normalement ouverts
+async def test_vigilance_end_reopens_covers(hass: HomeAssistant, setup, freezer: FrozenDateTimeFactory):
+    entry, calls = setup
+    hass.states.async_set("sensor.vigilance", "Rouge", {})
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "vigilance_entity": "sensor.vigilance"})
+    await hass.async_block_till_done()
+    hass.states.async_set("cover.salon", "closed")
+    await hass.services.async_call(DOMAIN, "start", {}, blocking=True)
+    freezer.tick(timedelta(minutes=4))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert not calls[("cover", "open_cover")]  # rouge au démarrage : reste fermé
+    hass.states.async_set("sensor.vigilance", "Vert", {})
+    await hass.async_block_till_done()
+    freezer.tick(timedelta(minutes=3))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert [c.data["entity_id"] for c in calls[("cover", "open_cover")]] == ["cover.salon"]
+
+
+async def test_options_flow_vigilance_and_discreet(hass: HomeAssistant, setup):
+    entry, _ = setup
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"lights": [], "covers": ["cover.salon"], "switches": []})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"Salon": "living"})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})  # contraintes
+    assert result["step_id"] == "schedule"
+    assert {"cover_half", "vigilance_entity", "vigilance_level"} <= {str(k) for k in result["data_schema"].schema}
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"vigilance_entity": "sensor.vigilance", "vigilance_level": "red", "cover_half_position": 40}
+    )
+    assert result["step_id"] == "behavior"
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"discreet": False})
+    assert result["type"] == "create_entry"
+    await hass.async_block_till_done()
+    assert entry.options["vigilance_entity"] == "sensor.vigilance"
+    assert entry.options["vigilance_level"] == "red"
+    assert entry.options["cover_half_position"] == 40
+    assert entry.options["discreet"] is False

@@ -25,6 +25,10 @@ CONF_WEEKEND_BEDTIME = "weekend_bedtime"
 CONF_JITTER = "jitter"
 CONF_COVER_OPEN_OFFSET = "cover_open_offset"
 CONF_COVER_CLOSE_OFFSET = "cover_close_offset"
+CONF_COVER_HALF = "cover_half"
+CONF_COVER_HALF_POSITION = "cover_half_position"
+CONF_VIGILANCE_ENTITY = "vigilance_entity"
+CONF_VIGILANCE_LEVEL = "vigilance_level"
 CONF_GARDEN_OFF_TIME = "garden_off_time"
 CONF_GARDEN_MORNING = "garden_morning"
 
@@ -42,6 +46,7 @@ CONF_PRESENCE_ENTITY = "presence_entity"
 CONF_DEPARTURE_DELAY = "departure_delay"
 CONF_AUTO_STOP = "auto_stop"
 CONF_RESTORE_ON_STOP = "restore_on_stop"
+CONF_DISCREET = "discreet"  # pas de journal ni d'événements hors test
 
 # Test
 CONF_TEST_SPEED = "test_speed"
@@ -64,6 +69,10 @@ DEFAULTS: dict = {
     CONF_JITTER: 20,
     CONF_COVER_OPEN_OFFSET: 15,
     CONF_COVER_CLOSE_OFFSET: 15,
+    CONF_COVER_HALF: True,
+    CONF_COVER_HALF_POSITION: 50,
+    CONF_VIGILANCE_ENTITY: "",
+    CONF_VIGILANCE_LEVEL: "orange",
     CONF_GARDEN_OFF_TIME: "22:30:00",
     CONF_GARDEN_MORNING: True,
     CONF_DAYTIME_LEVEL: "medium",
@@ -79,6 +88,7 @@ DEFAULTS: dict = {
     CONF_DEPARTURE_DELAY: 10,
     CONF_AUTO_STOP: True,
     CONF_RESTORE_ON_STOP: False,
+    CONF_DISCREET: True,
     CONF_TEST_SPEED: 30,
     CONF_TEST_PERIOD: "evening",
     CONF_TEST_DRY_RUN: False,
@@ -112,3 +122,6 @@ PLATFORMS = ["switch", "sensor", "button", "datetime"]
 
 # Listes d'appareils (dans l'ordre de l'assistant)
 DEVICE_KEYS = [CONF_LIGHTS, CONF_COVERS, CONF_SWITCHES, CONF_DAYTIME_DEVICES, CONF_GARDEN_LIGHTS]
+
+# Vigilance météo : niveaux reconnus dans l'état ou les attributs de l'entité choisie
+VIGILANCE_LEVELS = {"orange": 3, "red": 4}

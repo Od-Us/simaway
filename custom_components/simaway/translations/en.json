@@ -34,7 +34,7 @@
       },
       "schedule": {
         "title": "Simulated habits",
-        "description": "Reference times. A random offset (± variability) is applied every day. Covers follow sunrise and sunset.",
+        "description": "Reference times. A random offset (± variability) is applied every day. Covers follow sunrise and sunset.\n\n**Weather warning**: from the chosen level (orange or red, and any higher level), all covers are fully closed and stay closed until the warning ends; no half position nor opening. They then follow the schedule again.",
         "data": {
           "wake_time": "Wake-up (weekdays)",
           "weekend_wake_time": "Wake-up (weekend)",
@@ -45,7 +45,11 @@
           "cover_open_offset": "Open covers at the earliest X min after sunrise",
           "cover_close_offset": "Close covers X min after sunset",
           "garden_off_time": "Outdoor lighting off time (± variability)",
-          "garden_morning": "Turn the outdoor lighting on when leaving in the morning if it is still dark"
+          "garden_morning": "Turn the outdoor lighting on when leaving in the morning if it is still dark",
+          "cover_half": "Covers sometimes half-closed in the afternoon (mostly in summer)",
+          "cover_half_position": "\"Half\" position",
+          "vigilance_entity": "Weather warning (e.g. Météo-France \"Weather alert\" sensor or Meteoalarm)",
+          "vigilance_level": "Close all covers from warning level"
         }
       },
       "daytime": {
@@ -86,7 +90,8 @@
           "restore_on_stop": "Restore the initial device states when stopping",
           "test_period": "Period replayed in test mode",
           "test_speed": "Test mode speed-up",
-          "test_dry_run": "Dry-run test (logbook only, no device is controlled)"
+          "test_dry_run": "Dry-run test (logbook only, no device is controlled)",
+          "discreet": "Discreet mode: write nothing to the logbook or the event history (except in test mode)"
         }
       }
     }
@@ -123,7 +128,7 @@
       },
       "schedule": {
         "title": "Simulated habits",
-        "description": "Reference times. A random offset (± variability) is applied every day. Covers follow sunrise and sunset.",
+        "description": "Reference times. A random offset (± variability) is applied every day. Covers follow sunrise and sunset.\n\n**Weather warning**: from the chosen level (orange or red, and any higher level), all covers are fully closed and stay closed until the warning ends; no half position nor opening. They then follow the schedule again.",
         "data": {
           "wake_time": "Wake-up (weekdays)",
           "weekend_wake_time": "Wake-up (weekend)",
@@ -134,7 +139,11 @@
           "cover_open_offset": "Open covers at the earliest X min after sunrise",
           "cover_close_offset": "Close covers X min after sunset",
           "garden_off_time": "Outdoor lighting off time (± variability)",
-          "garden_morning": "Turn the outdoor lighting on when leaving in the morning if it is still dark"
+          "garden_morning": "Turn the outdoor lighting on when leaving in the morning if it is still dark",
+          "cover_half": "Covers sometimes half-closed in the afternoon (mostly in summer)",
+          "cover_half_position": "\"Half\" position",
+          "vigilance_entity": "Weather warning (e.g. Météo-France \"Weather alert\" sensor or Meteoalarm)",
+          "vigilance_level": "Close all covers from warning level"
         }
       },
       "daytime": {
@@ -175,7 +184,8 @@
           "restore_on_stop": "Restore the initial device states when stopping",
           "test_period": "Period replayed in test mode",
           "test_speed": "Test mode speed-up",
-          "test_dry_run": "Dry-run test (logbook only, no device is controlled)"
+          "test_dry_run": "Dry-run test (logbook only, no device is controlled)",
+          "discreet": "Discreet mode: write nothing to the logbook or the event history (except in test mode)"
         }
       }
     }
@@ -213,6 +223,12 @@
         "low": "Low (1–2 slots a day)",
         "medium": "Medium (2–3 slots)",
         "high": "High (3–4 slots)"
+      }
+    },
+    "vigilance_level": {
+      "options": {
+        "orange": "Orange (and above)",
+        "red": "Red (and above)"
       }
     }
   },

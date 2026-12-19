@@ -11,7 +11,9 @@ varient chaque jour** et des **volets qui suivent le lever / coucher du soleil**
 - ✅ Coordination par pièce (zones Home Assistant) : on ne voit jamais toute la maison s'allumer d'un coup
 - ✅ Déclenchement manuel, **programmé à l'avance** (date/heure ou délai) ou **automatique au départ** de tous
 - ✅ **Mode test accéléré** pour voir l'effet obtenu (et mode « à blanc » sans piloter les appareils)
-- ✅ Aperçu du planning sur 48 h, journal, reprise après redémarrage, restauration de l'état initial
+- ✅ Volets parfois **à mi-hauteur** l'après-midi, **fermés en cas de vigilance météo** orange ou rouge
+- ✅ **Confidentialité** : planning absent de l'historique, mode discret, tirage renouvelé à chaque départ
+- ✅ Aperçu du planning sur 48 h, reprise après redémarrage, restauration de l'état initial
 
 ## Installation
 
@@ -37,8 +39,8 @@ Ensuite : *Paramètres → Appareils et services → Ajouter une intégration �
 | **Créneaux personnalisés** | Uniquement si un appareil utilise un créneau personnalisé : début et fin (le créneau peut passer minuit, ex. 22:00 → 06:00). |
 | **Activité en journée** | Uniquement si des appareils de journée sont choisis : niveau d'activité (aucune, faible, moyenne, élevée) et, pour les `media_player`, média à lire (ex. URL d'un flux radio), type et volume. |
 | **Créneaux d'activité en journée** | Si l'activité en journée est active : pour chacun des 4 créneaux (matinée, déjeuner, après-midi, fin d'après-midi), début au plus tôt, début au plus tard et durée maximale (0 = créneau désactivé). |
-| **Habitudes** | Réveil (semaine / week-end), dîner, coucher (semaine / vendredi-samedi), variabilité ± minutes, décalages des volets par rapport au soleil, heure d'extinction de l'éclairage extérieur, éclairage extérieur au départ du matin. |
-| **Déclenchement & test** | Démarrage auto quand tout le monde est parti (entité de présence, `zone.home` par défaut) + délai, arrêt auto au retour, restauration de l'état initial, réglages par défaut du mode test. |
+| **Habitudes** | Réveil (semaine / week-end), dîner, coucher (semaine / vendredi-samedi), variabilité ± minutes, décalages des volets par rapport au soleil, heure d'extinction de l'éclairage extérieur, éclairage extérieur au départ du matin. Si des volets sont choisis : mi-hauteur (activée ou non, position) et **vigilance météo** (entité, niveau à partir duquel fermer). |
+| **Déclenchement & test** | Démarrage auto quand tout le monde est parti (entité de présence, `zone.home` par défaut) + délai, arrêt auto au retour, restauration de l'état initial, **mode discret**, réglages par défaut du mode test. |
 
 ## Comment la simulation est construite
 
@@ -48,6 +50,7 @@ Chaque jour, SimAway simule le **parcours d'occupants** dans la maison :
 |---|---|
 | Réveil | Chambre(s) → salle de bain → cuisine (petit-déjeuner) → parfois séjour |
 | Matin | Ouverture des volets **après le lever du soleil**, pièce par pièce (chambres en dernier) |
+| Après-midi | Parfois, volets d'une ou deux pièces **à mi-hauteur** (chambres d'abord), rouverts en fin d'après-midi : souvent les jours longs d'été, rarement le reste de l'année |
 | Journée | **1 à 4 plages d'activité** (matinée, déjeuner, après-midi, fin d'après-midi) sur les appareils de journée : voir ci-dessous |
 | Retour | Séjour, 1 à 2 h avant le dîner |
 | Dîner | Cuisine (préparation puis repas) |
@@ -96,6 +99,25 @@ reste discret et crédible (pas de lumières en plein jour).
 > Les enceintes **Bluetooth** doivent être pilotables depuis Home Assistant : soit
 > branchées sur une prise connectée (à déclarer comme prise), soit exposées comme
 > `media_player` (par ex. via un Raspberry Pi, une enceinte Wi-Fi ou un ampli connecté).
+
+### Vigilance météo
+
+Choisissez l'entité qui donne la vigilance de votre département, par exemple le capteur
+*Weather alert* de l'intégration **Météo-France** (état et attributs *Vert / Jaune / Orange /
+Rouge* par phénomène) ou un `binary_sensor` **Meteoalarm**. Le niveau le plus élevé trouvé
+dans l'état et les attributs est retenu.
+
+À partir du niveau choisi (**orange** par défaut, ou **rouge** ; tout niveau supérieur compte aussi) :
+
+- tous les volets sont **fermés complètement**, même en pleine journée ;
+- ils **restent fermés** jusqu'à la fin de l'alerte : plus d'ouverture ni de mi-hauteur,
+  y compris à la restauration de fin de simulation ;
+- à la fin de l'alerte, ils reprennent la position prévue par le planning ;
+- une notification signale le début et la fin de l'alerte ; la carte affiche un bandeau.
+
+Si l'entité devient indisponible, la dernière situation connue est conservée.
+
+> La mi-hauteur n'est utilisée que pour les volets qui savent se positionner ; les autres l'ignorent.
 
 ### Plages de fonctionnement par appareil
 
@@ -191,7 +213,37 @@ l'attribut `simulated_time` du capteur *État* indique où en est la journée.
 - `simaway.stop` (`restore: true/false`) : arrête et annule toute programmation.
 - `simaway.preview` (`hours`, `notify`) : renvoie le planning (utilisable comme *réponse* dans un script) et/ou l'affiche en notification.
 
-Chaque action exécutée émet aussi un événement `simaway_action`, utilisable dans vos automatisations.
+Si le mode discret est désactivé, chaque action exécutée émet aussi un événement `simaway_action`,
+utilisable dans vos automatisations.
+
+## Confidentialité
+
+Un planning de présence simulée révèle quand la maison est vide. SimAway limite ce qui est conservé :
+
+- **Planning hors historique** : les prochaines actions, l'heure de départ programmée et la
+  description de la prochaine action sont visibles en direct mais **exclues de l'historique**
+  (et donc des sauvegardes) de Home Assistant.
+- **Mode discret** (activé par défaut) : aucune entrée dans le journal et aucun événement
+  enregistré pendant une vraie simulation. Les tests restent visibles dans le journal.
+- **Tirage renouvelé** : les horaires dépendent d'un tirage au sort propre à votre installation,
+  **renouvelé à la fin de chaque simulation**. Deux départs ne reproduisent donc pas les mêmes
+  horaires. L'aperçu montre toujours exactement ce qui sera exécuté au prochain départ.
+
+Home Assistant enregistre en revanche **l'état** des entités (par exemple *Simulation en cours*
+de telle à telle heure), ce qu'une intégration ne peut pas empêcher. Pour ne garder aucune trace
+des périodes d'absence, excluez les entités du simulateur de l'historique dans
+`configuration.yaml` (adaptez le préfixe à vos noms d'entités) :
+
+```yaml
+recorder:
+  exclude:
+    entity_globs:
+      - sensor.simulateur_de_presence_*
+      - switch.simulateur_de_presence_*
+      - datetime.simulateur_de_presence_*
+```
+
+L'état des appareils pilotés (lumières, volets…) reste enregistré comme d'habitude.
 
 ## Développement
 

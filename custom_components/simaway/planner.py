@@ -78,6 +78,7 @@ SERVICE_ON = "turn_on"
 SERVICE_OFF = "turn_off"
 SERVICE_OPEN = "open_cover"
 SERVICE_CLOSE = "close_cover"
+SERVICE_POSITION = "set_cover_position"
 ON_SERVICES = {SERVICE_ON, SERVICE_OPEN}
 
 NO_AREA = ""
@@ -174,6 +175,10 @@ class ScheduleConfig:
     cover_close_offset: int = 15  # minutes après le coucher du soleil
     darkness_margin: int = 20  # les lumières sont utiles jusqu'à lever+marge / dès coucher-marge
     night_visit_probability: float = 0.3  # passage nocturne (salle de bain)
+    cover_half: bool = True  # volets parfois à mi-hauteur l'après-midi
+    cover_half_position: int = 50  # position « mi-hauteur » (%)
+    cover_half_probability_summer: float = 0.6  # jours longs (chaleur)
+    cover_half_probability: float = 0.15  # autres jours
     garden_off_time: time = time(22, 30)  # extinction de l'éclairage extérieur (± aléa)
     garden_morning: bool = True  # éclairage extérieur au départ du matin s'il fait nuit
     garden_outing_probability: float = 0.4  # courte sortie au jardin le soir
@@ -192,6 +197,7 @@ class Action:
     service: str = field(compare=False)
     area: str = field(compare=False, default=NO_AREA)
     reason: str = field(compare=False, default="")
+    position: int | None = field(compare=False, default=None)  # set_cover_position
 
     @property
     def domain(self) -> str:
@@ -199,6 +205,8 @@ class Action:
 
     @property
     def is_on(self) -> bool:
+        if self.service == SERVICE_POSITION:
+            return bool(self.position)
         return self.service in ON_SERVICES
 
     def as_dict(self) -> dict:
@@ -388,6 +396,8 @@ class Planner:
         actions = self._normalize(actions)
         actions += self._cover_actions(rng, open_at, SERVICE_OPEN, "ouverture des volets", morning=True)
         actions += self._cover_actions(rng, close_at, SERVICE_CLOSE, "fermeture des volets", morning=False)
+        if cfg.cover_half:
+            actions += self._half_cover_actions(rng, day, tz, sunrise, sunset, open_at, close_at)
         if self.constraints:
             actions = self._apply_constraints(actions, day, sunrise, sunset, tz)
         return sorted(actions)
@@ -613,6 +623,50 @@ class Planner:
                     end = session.end - timedelta(minutes=rng.uniform(0, 3))
                     actions.append(Action(start, device.entity_id, SERVICE_ON, area, session.reason))
                     actions.append(Action(end, device.entity_id, SERVICE_OFF, area, session.reason))
+        return actions
+
+    def _half_cover_actions(
+        self,
+        rng: random.Random,
+        day: date,
+        tz: tzinfo,
+        sunrise: datetime,
+        sunset: datetime,
+        open_at: datetime,
+        close_at: datetime,
+    ) -> list[Action]:
+        """Certains après-midi, volets d'une ou deux pièces à mi-hauteur, puis rouverts."""
+        areas = sorted(a for a, devs in self.areas.items() if any(d.kind == KIND_COVER for d in devs))
+        if not areas:
+            return []
+        cfg = self.config
+        long_day = sunset - sunrise >= timedelta(hours=13, minutes=30)
+        if rng.random() >= (cfg.cover_half_probability_summer if long_day else cfg.cover_half_probability):
+            return []
+        # Les chambres d'abord (on protège de la chaleur), puis une autre pièce au hasard.
+        bedrooms = [a for a in areas if self.roles.get(a) == ROLE_BEDROOM]
+        others = [a for a in areas if a not in bedrooms]
+        rng.shuffle(bedrooms)
+        rng.shuffle(others)
+        chosen = (bedrooms + others)[: rng.randint(1, min(2, len(areas)))]
+        lower = self._at(day, time(13), tz) + self._minutes(rng, 0, 90)
+        lower = max(lower, open_at + timedelta(minutes=30))
+        raise_at = self._at(day, time(16, 30), tz) + self._minutes(rng, 0, 90)
+        if lower >= close_at - timedelta(minutes=30):
+            return []
+        actions: list[Action] = []
+        for area in chosen:
+            for cover in (d for d in self.areas[area] if d.kind == KIND_COVER):
+                actions.append(
+                    Action(lower + timedelta(seconds=rng.uniform(0, 90)), cover.entity_id, SERVICE_POSITION,
+                           area, "mi-hauteur (après-midi)", cfg.cover_half_position)
+                )
+                # Rouverts en fin d'après-midi, sauf si la fermeture du soir arrive avant.
+                if raise_at < close_at - timedelta(minutes=20):
+                    actions.append(
+                        Action(raise_at + timedelta(seconds=rng.uniform(0, 90)), cover.entity_id, SERVICE_OPEN,
+                               area, "fin de mi-hauteur")
+                    )
         return actions
 
     def _cover_actions(

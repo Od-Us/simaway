@@ -16,6 +16,8 @@ from .const import (
     CONF_CONSTRAINTS,
     CONF_BEDTIME,
     CONF_COVER_CLOSE_OFFSET,
+    CONF_COVER_HALF,
+    CONF_COVER_HALF_POSITION,
     CONF_COVER_OPEN_OFFSET,
     CONF_COVERS,
     CONF_DEPARTURE_DELAY,
@@ -23,6 +25,7 @@ from .const import (
     CONF_DAYTIME_LEVEL,
     CONF_DAYTIME_SLOTS,
     CONF_DINNER_TIME,
+    CONF_DISCREET,
     CONF_GARDEN_LIGHTS,
     CONF_GARDEN_MORNING,
     CONF_GARDEN_OFF_TIME,
@@ -36,6 +39,8 @@ from .const import (
     CONF_ROOMS,
     CONF_SWITCHES,
     CONF_TEST_DRY_RUN,
+    CONF_VIGILANCE_ENTITY,
+    CONF_VIGILANCE_LEVEL,
     CONF_TEST_PERIOD,
     CONF_TEST_SPEED,
     CONF_WAKE_TIME,
@@ -47,6 +52,7 @@ from .const import (
     DOMAIN,
     NAME,
     PERIODS,
+    VIGILANCE_LEVELS,
 )
 from .engine import area_name
 from .planner import DAYTIME_LEVELS, CONSTRAINT_CUSTOM, CONSTRAINT_NONE, CONSTRAINTS, ROLES, guess_role
@@ -190,6 +196,10 @@ class _SimawaySteps:
     async def async_step_schedule(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
             self._data.update(user_input)
+            if self._get(CONF_COVERS):
+                if CONF_VIGILANCE_ENTITY not in user_input:
+                    self._data[CONF_VIGILANCE_ENTITY] = ""  # champ vidé
+                self._data[CONF_COVER_HALF_POSITION] = int(self._get(CONF_COVER_HALF_POSITION))
             if self._get(CONF_DAYTIME_DEVICES):
                 return await self.async_step_daytime()
             return await self.async_step_behavior()
@@ -208,6 +218,22 @@ class _SimawaySteps:
                 vol.Required(CONF_GARDEN_MORNING, default=self._get(CONF_GARDEN_MORNING)): selector.BooleanSelector(),
             }
         )
+        if self._get(CONF_COVERS):
+            schema = schema.extend(
+                {
+                    vol.Required(CONF_COVER_HALF, default=self._get(CONF_COVER_HALF)): selector.BooleanSelector(),
+                    vol.Required(CONF_COVER_HALF_POSITION, default=self._get(CONF_COVER_HALF_POSITION)): selector.NumberSelector(
+                        selector.NumberSelectorConfig(min=10, max=90, step=5, unit_of_measurement="%", mode=selector.NumberSelectorMode.SLIDER)
+                    ),
+                    vol.Optional(
+                        CONF_VIGILANCE_ENTITY,
+                        description={"suggested_value": self._get(CONF_VIGILANCE_ENTITY) or None},
+                    ): selector.EntitySelector(selector.EntitySelectorConfig(domain=["sensor", "binary_sensor"])),
+                    vol.Required(CONF_VIGILANCE_LEVEL, default=self._get(CONF_VIGILANCE_LEVEL)): selector.SelectSelector(
+                        selector.SelectSelectorConfig(options=list(VIGILANCE_LEVELS), translation_key="vigilance_level")
+                    ),
+                }
+            )
         return self.async_show_form(step_id="schedule", data_schema=schema)
 
     async def async_step_daytime(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -284,6 +310,7 @@ class _SimawaySteps:
                 vol.Required(CONF_DEPARTURE_DELAY, default=self._get(CONF_DEPARTURE_DELAY)): _minutes(0, 240),
                 vol.Required(CONF_AUTO_STOP, default=self._get(CONF_AUTO_STOP)): selector.BooleanSelector(),
                 vol.Required(CONF_RESTORE_ON_STOP, default=self._get(CONF_RESTORE_ON_STOP)): selector.BooleanSelector(),
+                vol.Required(CONF_DISCREET, default=self._get(CONF_DISCREET)): selector.BooleanSelector(),
                 vol.Required(CONF_TEST_PERIOD, default=self._get(CONF_TEST_PERIOD)): selector.SelectSelector(
                     selector.SelectSelectorConfig(options=PERIODS, translation_key="period")
                 ),

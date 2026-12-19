@@ -78,7 +78,7 @@ def test_every_on_has_matching_off_and_balanced():
 
 def test_covers_follow_sun():
     actions, sunrise, sunset = plan(WINTER)
-    opens = [a for a in actions if a.service == "open_cover"]
+    opens = [a for a in actions if a.service == "open_cover" and a.reason == "ouverture des volets"]
     closes = [a for a in actions if a.service == "close_cover"]
     assert len(opens) == len(closes) == 3
     for a in opens:
@@ -350,3 +350,35 @@ def test_custom_daytime_slots():
         for on, off in zip(sorted(ons), sorted(offs)):
             # plage de 15 à 60 min ; l'appareil démarre 1-5 min après le début et s'arrête 0-3 min avant la fin
             assert timedelta(minutes=7) <= off.when - on.when <= timedelta(minutes=60)
+
+
+
+# ------------------------------------------------------------ mi-hauteur
+def test_half_height_covers_in_summer_afternoons():
+    days = [SUMMER + timedelta(days=i) for i in range(20)]
+    half_days = 0
+    for day in days:
+        sunrise, sunset = sun(day, time(5, 50), time(21, 55))
+        actions = Planner(DEVICES, seed="s").plan_day(day, sunrise, sunset, TZ)
+        half = [a for a in actions if a.service == "set_cover_position"]
+        if not half:
+            continue
+        half_days += 1
+        for a in half:
+            assert a.position == 50 and time(13, 0) <= a.when.time() <= time(14, 32)
+            # rouvert en fin d'après-midi, avant la fermeture du soir
+            reopen = [b for b in actions if b.entity_id == a.entity_id and b.reason == "fin de mi-hauteur"]
+            close = [b for b in actions if b.entity_id == a.entity_id and b.service == "close_cover"]
+            assert reopen and reopen[0].when < close[0].when
+    assert 6 <= half_days <= 18  # ~60 % des jours longs
+
+
+def test_half_height_rare_in_winter_and_can_be_disabled():
+    count = lambda cfg: sum(
+        bool([a for a in Planner(DEVICES, config=cfg, seed="s").plan_day(
+            WINTER + timedelta(days=i), *sun(WINTER + timedelta(days=i), time(8, 40), time(16, 55)), TZ
+        ) if a.service == "set_cover_position"])
+        for i in range(40)
+    )
+    assert count(ScheduleConfig()) <= 12
+    assert count(ScheduleConfig(cover_half=False)) == 0

@@ -29,6 +29,14 @@ async def async_setup_entry(
 
 
 class StatusSensor(SimawayEntity, SensorEntity):
+    # Confidentialité : ces attributs (planning, heures de départ) sont visibles
+    # en direct mais ne sont jamais écrits dans l'historique ni les sauvegardes.
+    _unrecorded_attributes = frozenset(
+        {
+            "source", "scheduled_start", "started_at", "upcoming", "last_action",
+            "test_period", "test_speed", "test_dry_run", "test_end", "simulated_time",
+        }
+    )
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = STATES
     _attr_icon = "mdi:home-switch-outline"
@@ -45,6 +53,7 @@ class StatusSensor(SimawayEntity, SensorEntity):
             "scheduled_start": engine.scheduled_start,
             "started_at": engine.started_at,
             "devices": len(engine.entity_ids),
+            "weather_alert": engine.weather_alert,
             "upcoming": [
                 {
                     "when": dt_util.as_local(a.when).strftime("%d/%m %H:%M:%S"),
@@ -72,6 +81,7 @@ class StatusSensor(SimawayEntity, SensorEntity):
 
 
 class NextActionSensor(SimawayEntity, SensorEntity):
+    _unrecorded_attributes = frozenset({"description", "entity_id", "action", "area", "reason"})
     _attr_device_class = SensorDeviceClass.TIMESTAMP
     _attr_icon = "mdi:calendar-clock"
 

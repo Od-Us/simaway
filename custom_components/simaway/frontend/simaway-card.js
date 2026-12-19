@@ -344,6 +344,9 @@ class SimawayCard extends HTMLElement {
         button.flat { background: none; color: var(--primary-color); padding: 4px 0; display: flex; align-items: center; gap: 6px; }
         button[disabled] { opacity: .5; cursor: default; }
         .error { color: var(--error-color, #db4437); font-size: .9em; }
+        .alert { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 12px; font-size: .9em;
+                 background: color-mix(in srgb, var(--warning-color, #ff9800) 18%, transparent); }
+        .alert ha-icon { color: var(--warning-color, #ff9800); }
         .preview { max-height: 360px; overflow-y: auto; margin-top: 6px; border-top: 1px solid var(--divider-color); }
         .preview.empty { padding: 8px 0; color: var(--secondary-text-color); }
         .day { font-weight: 500; text-transform: capitalize; padding: 8px 0 4px; color: var(--primary-color); }
@@ -369,6 +372,12 @@ class SimawayCard extends HTMLElement {
                 </button>`
           }
           ${this._error ? `<div class="error">${esc(this._error)}</div>` : ""}
+          ${
+            attrs.weather_alert
+              ? `<div class="alert"><ha-icon icon="mdi:weather-lightning-rainy"></ha-icon>
+                 <div>Vigilance météo en cours : tous les volets restent fermés jusqu'à la fin de l'alerte.</div></div>`
+              : ""
+          }
           ${nextHtml}
           ${scheduleHtml}
           ${testHtml}

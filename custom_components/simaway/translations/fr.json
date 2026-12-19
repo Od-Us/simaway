@@ -34,7 +34,7 @@
       },
       "schedule": {
         "title": "Habitudes simulées",
-        "description": "Horaires de référence. Chaque jour, un aléa (± variabilité) est appliqué. Les volets suivent le lever et le coucher du soleil.",
+        "description": "Horaires de référence. Chaque jour, un aléa (± variabilité) est appliqué. Les volets suivent le lever et le coucher du soleil.\n\n**Vigilance météo** : à partir du niveau choisi (orange ou rouge, et tout niveau supérieur), tous les volets sont fermés complètement et le restent jusqu'à la fin de l'alerte ; plus de mi-hauteur ni d'ouverture. Ils reprennent ensuite le planning.",
         "data": {
           "wake_time": "Réveil en semaine",
           "weekend_wake_time": "Réveil le week-end",
@@ -45,7 +45,11 @@
           "cover_open_offset": "Ouverture des volets : au plus tôt X min après le lever du soleil",
           "cover_close_offset": "Fermeture des volets : X min après le coucher du soleil",
           "garden_off_time": "Extinction de l'éclairage extérieur (± variabilité)",
-          "garden_morning": "Allumer l'éclairage extérieur au départ du matin s'il fait encore nuit"
+          "garden_morning": "Allumer l'éclairage extérieur au départ du matin s'il fait encore nuit",
+          "cover_half": "Volets parfois à mi-hauteur l'après-midi (surtout en été)",
+          "cover_half_position": "Position « mi-hauteur »",
+          "vigilance_entity": "Vigilance météo (ex. capteur « Weather alert » de Météo-France ou Meteoalarm)",
+          "vigilance_level": "Fermer tous les volets à partir de la vigilance"
         }
       },
       "daytime": {
@@ -86,7 +90,8 @@
           "restore_on_stop": "Restaurer l'état initial des appareils à l'arrêt",
           "test_period": "Période rejouée en mode test",
           "test_speed": "Accélération du mode test",
-          "test_dry_run": "Mode test « à blanc » (journal uniquement, aucun appareil piloté)"
+          "test_dry_run": "Mode test « à blanc » (journal uniquement, aucun appareil piloté)",
+          "discreet": "Mode discret : ne rien écrire dans le journal ni dans l'historique des événements (sauf en test)"
         }
       }
     }
@@ -123,7 +128,7 @@
       },
       "schedule": {
         "title": "Habitudes simulées",
-        "description": "Horaires de référence. Chaque jour, un aléa (± variabilité) est appliqué. Les volets suivent le lever et le coucher du soleil.",
+        "description": "Horaires de référence. Chaque jour, un aléa (± variabilité) est appliqué. Les volets suivent le lever et le coucher du soleil.\n\n**Vigilance météo** : à partir du niveau choisi (orange ou rouge, et tout niveau supérieur), tous les volets sont fermés complètement et le restent jusqu'à la fin de l'alerte ; plus de mi-hauteur ni d'ouverture. Ils reprennent ensuite le planning.",
         "data": {
           "wake_time": "Réveil en semaine",
           "weekend_wake_time": "Réveil le week-end",
@@ -134,7 +139,11 @@
           "cover_open_offset": "Ouverture des volets : au plus tôt X min après le lever du soleil",
           "cover_close_offset": "Fermeture des volets : X min après le coucher du soleil",
           "garden_off_time": "Extinction de l'éclairage extérieur (± variabilité)",
-          "garden_morning": "Allumer l'éclairage extérieur au départ du matin s'il fait encore nuit"
+          "garden_morning": "Allumer l'éclairage extérieur au départ du matin s'il fait encore nuit",
+          "cover_half": "Volets parfois à mi-hauteur l'après-midi (surtout en été)",
+          "cover_half_position": "Position « mi-hauteur »",
+          "vigilance_entity": "Vigilance météo (ex. capteur « Weather alert » de Météo-France ou Meteoalarm)",
+          "vigilance_level": "Fermer tous les volets à partir de la vigilance"
         }
       },
       "daytime": {
@@ -175,7 +184,8 @@
           "restore_on_stop": "Restaurer l'état initial des appareils à l'arrêt",
           "test_period": "Période rejouée en mode test",
           "test_speed": "Accélération du mode test",
-          "test_dry_run": "Mode test « à blanc » (journal uniquement, aucun appareil piloté)"
+          "test_dry_run": "Mode test « à blanc » (journal uniquement, aucun appareil piloté)",
+          "discreet": "Mode discret : ne rien écrire dans le journal ni dans l'historique des événements (sauf en test)"
         }
       }
     }
@@ -213,6 +223,12 @@
         "low": "Faible (1 à 2 plages par jour)",
         "medium": "Moyenne (2 à 3 plages)",
         "high": "Élevée (3 à 4 plages)"
+      }
+    },
+    "vigilance_level": {
+      "options": {
+        "orange": "Orange (et au-delà)",
+        "red": "Rouge (et au-delà)"
       }
     }
   },

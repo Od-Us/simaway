@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import random
+import secrets
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import date, datetime, time, timedelta
@@ -34,6 +35,8 @@ from .const import (
     CONF_BEDTIME,
     CONF_CONSTRAINTS,
     CONF_COVER_CLOSE_OFFSET,
+    CONF_COVER_HALF,
+    CONF_COVER_HALF_POSITION,
     CONF_COVER_OPEN_OFFSET,
     CONF_COVERS,
     CONF_DEPARTURE_DELAY,
@@ -41,6 +44,7 @@ from .const import (
     CONF_DAYTIME_LEVEL,
     CONF_DAYTIME_SLOTS,
     CONF_DINNER_TIME,
+    CONF_DISCREET,
     CONF_GARDEN_LIGHTS,
     CONF_GARDEN_MORNING,
     CONF_GARDEN_OFF_TIME,
@@ -54,6 +58,8 @@ from .const import (
     CONF_ROOMS,
     CONF_SWITCHES,
     CONF_TEST_DRY_RUN,
+    CONF_VIGILANCE_ENTITY,
+    CONF_VIGILANCE_LEVEL,
     CONF_TEST_PERIOD,
     CONF_TEST_SPEED,
     CONF_WAKE_TIME,
@@ -73,6 +79,7 @@ from .const import (
     STATE_OFF,
     STATE_SCHEDULED,
     STATE_TEST,
+    VIGILANCE_LEVELS,
 )
 from .planner import (
     KIND_COVER,
@@ -81,6 +88,8 @@ from .planner import (
     KIND_MEDIA,
     KIND_SWITCH,
     NO_AREA,
+    SERVICE_CLOSE,
+    SERVICE_POSITION,
     Action,
     DAYTIME_SLOT_LABELS,
     Constraint,
@@ -103,7 +112,13 @@ def _parse_time(value: str | time) -> time:
     return time.fromisoformat(value)
 
 
-VERBS = {"turn_on": "Allumer", "turn_off": "Éteindre", "open_cover": "Ouvrir", "close_cover": "Fermer"}
+VERBS = {
+    "turn_on": "Allumer",
+    "turn_off": "Éteindre",
+    "open_cover": "Ouvrir",
+    "close_cover": "Fermer",
+    "set_cover_position": "Baisser à mi-hauteur",
+}
 ICONS = {"light": "💡", "cover": "🪟", "switch": "🔌", "input_boolean": "🔌", "fan": "🌀", "media_player": "🔊"}
 MEDIA_ON_STATES = ("on", "playing", "buffering")
 
@@ -116,6 +131,42 @@ DAYS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
 
 def format_day(day: date) -> str:
     return f"{DAYS[day.weekday()]} {day:%d/%m}"
+
+
+COVER_SET_POSITION = 4  # CoverEntityFeature.SET_POSITION
+_ALERT_WORDS = (
+    (5, ("violet", "purple", "pourpre", "noir", "black")),
+    (4, ("rouge", "red")),
+    (3, ("orange",)),
+    (2, ("jaune", "yellow")),
+    (1, ("vert", "green")),
+)
+_ALERT_IGNORED_ATTRS = {"friendly_name", "icon", "attribution", "device_class", "unit_of_measurement"}
+
+
+def alert_level(state: Any) -> int:
+    """Niveau de vigilance lu dans une entité (Météo-France, Meteoalarm…).
+
+    1 = vert, 2 = jaune, 3 = orange, 4 = rouge, 5 = au-delà ; 0 = inconnu.
+    Le niveau le plus élevé trouvé dans l'état et les attributs est retenu
+    (Météo-France détaille la couleur par phénomène dans ses attributs).
+    """
+    if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+        return 0
+    if state.domain == "binary_sensor" and state.state == "off":
+        return 1
+    texts = [state.state] + [
+        str(value) for key, value in state.attributes.items()
+        if key not in _ALERT_IGNORED_ATTRS and isinstance(value, (str, int))
+    ]
+    level = 0
+    for text in texts:
+        text = text.lower()
+        for value, words in _ALERT_WORDS:
+            if any(word in text for word in words):
+                level = max(level, value)
+                break
+    return level
 
 
 def area_name(hass: HomeAssistant, entity_id: str) -> str:
@@ -155,7 +206,12 @@ class SimawayEngine:
         self._unsub_daily: Callable[[], None] | None = None
         self._unsub_presence: Callable[[], None] | None = None
         self._unsub_test_end: Callable[[], None] | None = None
+        self._unsub_vigilance: Callable[[], None] | None = None
         self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}")
+        # Graine du tirage au sort, renouvelée après chaque simulation : la
+        # même date ne donne pas deux fois les mêmes horaires d'un départ à l'autre.
+        self._seed: str = secrets.token_hex(16)
+        self.weather_alert: bool = False
 
     # ------------------------------------------------------------- options
     def opt(self, key: str) -> Any:
@@ -219,8 +275,12 @@ class SimawayEngine:
             garden_morning=bool(self.opt(CONF_GARDEN_MORNING)),
             daytime_level=self.opt(CONF_DAYTIME_LEVEL),
             daytime_slots=self.daytime_slots(),
+            cover_half=bool(self.opt(CONF_COVER_HALF)),
+            cover_half_position=int(self.opt(CONF_COVER_HALF_POSITION)),
         )
-        planner = Planner(self.devices(), dict(self.opt(CONF_ROOMS)), config, seed=self.entry.entry_id)
+        planner = Planner(
+            self.devices(), dict(self.opt(CONF_ROOMS)), config, seed=f"{self.entry.entry_id}|{self._seed}"
+        )
         self._garden_ids = {d.entity_id for d in planner.garden}
         self._media_ids = {d.entity_id for d in planner.devices if d.kind == KIND_MEDIA}
         return planner
@@ -286,6 +346,15 @@ class SimawayEngine:
             )
         stored = await self._store.async_load() or {}
         self._snapshot = stored.get("snapshot") or {}
+        if stored.get("seed"):
+            self._seed = stored["seed"]
+        else:
+            await self._async_save()
+        if vigilance := self.opt(CONF_VIGILANCE_ENTITY):
+            self.weather_alert = self._alert_active(self.hass.states.get(vigilance))
+            self._unsub_vigilance = async_track_state_change_event(
+                self.hass, [vigilance], self._on_vigilance_change
+            )
         state = stored.get("state")
         if state == STATE_ACTIVE:
             _LOGGER.info("Reprise de la simulation de présence après redémarrage")
@@ -297,9 +366,10 @@ class SimawayEngine:
 
     async def async_unload(self) -> None:
         self._cancel_timers()
-        if self._unsub_presence:
-            self._unsub_presence()
-            self._unsub_presence = None
+        for name in ("_unsub_presence", "_unsub_vigilance"):
+            if unsub := getattr(self, name):
+                unsub()
+                setattr(self, name, None)
         if self.state == STATE_TEST:
             await self._async_restore()
 
@@ -318,12 +388,19 @@ class SimawayEngine:
                 "scheduled_start": self.scheduled_start.isoformat() if self.scheduled_start else None,
                 "started_at": self.started_at.isoformat() if self.started_at else None,
                 "snapshot": self._snapshot if self.state == STATE_ACTIVE else {},
+                "seed": self._seed,
             }
         )
 
+    @property
+    def discreet(self) -> bool:
+        """Mode discret : ni journal ni événements (enregistrés dans l'historique) hors test."""
+        return bool(self.opt(CONF_DISCREET)) and self.state != STATE_TEST
+
     def _set_state(self, state: str) -> None:
         self.state = state
-        self.hass.bus.async_fire(EVENT_STATE, {"state": state, "source": self.source})
+        if not self.opt(CONF_DISCREET):
+            self.hass.bus.async_fire(EVENT_STATE, {"state": state, "source": self.source})
 
     # ------------------------------------------------------- start / stop
     async def async_start(self, start_at: datetime | None = None, source: str = SOURCE_MANUAL) -> None:
@@ -385,6 +462,8 @@ class SimawayEngine:
             # « attendu » à cet instant, de façon étalée sur quelques minutes.
             past = self.plan_window(now - CATCH_UP_LOOKBACK, now)
             for action in desired_states(past, now, CATCH_UP_LOOKBACK).values():
+                if self.weather_alert and action.domain == "cover":
+                    action = replace(action, service=SERVICE_CLOSE, position=None, reason="vigilance météo")
                 if not self._already_in_state(action):
                     delay = timedelta(seconds=random.uniform(5, 180))
                     queue.append(replace(action, when=now + delay, reason=f"{action.reason} (rattrapage)"))
@@ -396,6 +475,9 @@ class SimawayEngine:
         if state is None:
             return True
         if action.domain == "cover":
+            if action.service == SERVICE_POSITION:
+                current = state.attributes.get("current_position")
+                return current is not None and abs(int(current) - int(action.position or 0)) <= 5
             return state.state == ("open" if action.is_on else "closed")
         if action.domain == "media_player":
             return (state.state in MEDIA_ON_STATES) == action.is_on
@@ -415,6 +497,8 @@ class SimawayEngine:
         self.test_info = None
         self.source = None
         self._dry_run = False
+        if previous == STATE_ACTIVE:
+            self._seed = secrets.token_hex(16)  # nouveau tirage pour le prochain départ
         self._set_state(STATE_OFF)
         if previous != STATE_OFF:
             _LOGGER.info("Simulation de présence arrêtée")
@@ -524,20 +608,36 @@ class SimawayEngine:
             "turn_off": "éteint",
             "open_cover": "ouvert",
             "close_cover": "fermé",
+            "set_cover_position": f"mis à {action.position} %",
         }[action.service]
+        skip_reason = None
+        if action.domain == "cover" and self.weather_alert and action.service != SERVICE_CLOSE:
+            skip_reason = "vigilance météo : le volet reste fermé"
+        elif action.service == SERVICE_POSITION and state is not None and not (
+            int(state.attributes.get("supported_features", 0)) & COVER_SET_POSITION
+        ):
+            skip_reason = "volet sans réglage de position"
         if self.state == STATE_TEST and self.test_info:
             original = self.test_info["original"].get(id(action), action)
             when = f"[test {dt_util.as_local(original.when):%H:%M}] "
         else:
             when = ""
         message = f"{when}{verb} ({action.area or 'sans pièce'} · {action.reason})"
-        self.hass.bus.async_fire(EVENT_ACTION, {**action.as_dict(), "test": self.state == STATE_TEST})
-        if "logbook" in self.hass.config.components:
+        if skip_reason:
+            message = f"{when}ignoré : {skip_reason} ({action.area or 'sans pièce'} · {action.reason})"
+        if not self.discreet:
+            self.hass.bus.async_fire(
+                EVENT_ACTION, {**action.as_dict(), "test": self.state == STATE_TEST, "skipped": skip_reason}
+            )
+        if "logbook" in self.hass.config.components and not self.discreet:
             await self.hass.services.async_call(
                 "logbook",
                 "log",
                 {"name": f"Simulateur · {label}", "message": message, "entity_id": action.entity_id, "domain": DOMAIN},
             )
+        if skip_reason:
+            _LOGGER.debug("%s : %s", action.entity_id, skip_reason)
+            return
         if self._dry_run:
             return
         if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
@@ -546,6 +646,11 @@ class SimawayEngine:
         try:
             if action.domain == "media_player":
                 await self._async_media(action.entity_id, action.is_on)
+            elif action.service == SERVICE_POSITION:
+                await self.hass.services.async_call(
+                    "cover", SERVICE_POSITION,
+                    {ATTR_ENTITY_ID: action.entity_id, "position": action.position}, blocking=False,
+                )
             else:
                 await self.hass.services.async_call(
                     action.domain, action.service, {ATTR_ENTITY_ID: action.entity_id}, blocking=False
@@ -628,6 +733,9 @@ class SimawayEngine:
                     except Exception:  # noqa: BLE001
                         _LOGGER.exception("Impossible de restaurer le volume de %s", entity_id)
                 continue
+            if domain == "cover" and self.weather_alert:
+                _LOGGER.info("Vigilance météo en cours : %s reste fermé", entity_id)
+                continue
             if domain == "cover":
                 if saved.get("position") is not None and current.attributes.get("current_position") is not None:
                     if current.attributes["current_position"] == saved["position"]:
@@ -649,6 +757,48 @@ class SimawayEngine:
                 await self.hass.services.async_call(domain, service, data, blocking=False)
             except Exception:  # noqa: BLE001
                 _LOGGER.exception("Impossible de restaurer %s", entity_id)
+
+    # ------------------------------------------------------------ vigilance
+    def _alert_active(self, state: Any) -> bool:
+        threshold = VIGILANCE_LEVELS.get(self.opt(CONF_VIGILANCE_LEVEL), 3)
+        return alert_level(state) >= threshold
+
+    @callback
+    def _on_vigilance_change(self, event: Event[EventStateChangedData]) -> None:
+        new_state = event.data["new_state"]
+        if new_state is None or new_state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+            return  # source indisponible : on garde la dernière situation connue
+        active = self._alert_active(new_state)
+        if active == self.weather_alert:
+            return
+        self.weather_alert = active
+        if self.state in (STATE_ACTIVE, STATE_TEST):
+            now = dt_util.utcnow()
+            covers = [e for e in self.opt(CONF_COVERS)]
+            if active:
+                # Fermeture complète de tous les volets, étalée sur une minute.
+                for entity_id in covers:
+                    self._queue.append(
+                        Action(now + timedelta(seconds=random.uniform(1, 60)), entity_id, SERVICE_CLOSE,
+                               self.area_of(entity_id), "vigilance météo")
+                    )
+            elif self.state == STATE_ACTIVE:
+                # Fin d'alerte : les volets reprennent la position prévue par le planning.
+                past = [a for a in self.plan_window(now - CATCH_UP_LOOKBACK, now) if a.domain == "cover"]
+                for action in desired_states(past, now, CATCH_UP_LOOKBACK).values():
+                    if not self._already_in_state(action):
+                        when = now + timedelta(seconds=random.uniform(5, 120))
+                        self._queue.append(replace(action, when=when, reason=f"{action.reason} (fin de vigilance)"))
+            self._queue.sort()
+            self._arm()
+            persistent_notification.async_create(
+                self.hass,
+                "Vigilance météo : tous les volets sont fermés et le resteront jusqu'à la fin de l'alerte."
+                if active else "Fin de la vigilance météo : les volets reprennent le planning de la simulation.",
+                "Simulateur de présence",
+                f"{DOMAIN}_vigilance",
+            )
+        self._notify()
 
     # ------------------------------------------------------------- presence
     @staticmethod
