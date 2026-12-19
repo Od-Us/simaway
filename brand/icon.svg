@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="16 16 480 480">
+  <defs>
+    <clipPath id="c"><rect x="16" y="16" width="480" height="480" rx="112"/></clipPath>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#FFC14D" stop-opacity=".55"/><stop offset="1" stop-color="#FFC14D" stop-opacity="0"/></radialGradient>
+  </defs>
+  <g clip-path="url(#c)">
+    <rect x="0" y="0" width="256" height="512" fill="#7CC8F2"/>
+    <rect x="256" y="0" width="256" height="512" fill="#1C2847"/>
+    <circle cx="118" cy="118" r="40" fill="#FFD45C"/>
+    <path d="M412 78a46 46 0 1 0 22 86a38 38 0 1 1 -22 -86z" fill="#F2F4F8"/>
+    <circle cx="350" cy="96" r="5" fill="#F2F4F8"/><circle cx="452" cy="210" r="4" fill="#F2F4F8"/>
+    <rect x="0" y="420" width="512" height="92" fill="#2F7D4F"/>
+    <rect x="256" y="420" width="256" height="92" fill="#16352A"/>
+  </g>
+  <path d="M256 128 L420 262 H384 V420 H128 V262 H92 Z" fill="#F7F8FA"/>
+  <circle cx="320" cy="300" r="70" fill="url(#glow)"/>
+  <rect x="160" y="282" width="56" height="52" rx="6" fill="#BFD9EC"/>
+  <rect x="296" y="282" width="56" height="52" rx="6" fill="#FFB936"/>
+  <rect x="232" y="340" width="48" height="80" rx="6" fill="#2D3A5C"/>
+</svg>

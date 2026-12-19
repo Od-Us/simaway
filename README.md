@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/dark_logo@2x.png">
+    <img src="brand/logo@2x.png" alt="SimAway" height="128">
+  </picture>
+</p>
+
 # SimAway – Simulateur de présence pour Home Assistant
 
 Intégration personnalisée qui fait « vivre » la maison quand elle est vide :
@@ -244,6 +251,15 @@ recorder:
 ```
 
 L'état des appareils pilotés (lumières, volets…) reste enregistré comme d'habitude.
+
+## Logo
+
+Les images du dossier [`brand/`](brand/) suivent le format du dépôt officiel
+[`home-assistant/brands`](https://github.com/home-assistant/brands), d'où Home Assistant et HACS
+tirent les logos des intégrations : `icon.png` (256×256), `icon@2x.png` (512×512), `logo.png`,
+`logo@2x.png` et leurs variantes `dark_` pour le thème sombre. Pour que le logo s'affiche dans
+Home Assistant, ces fichiers doivent être proposés dans ce dépôt, sous
+`custom_integrations/simaway/`. `brand/icon.svg` est la source vectorielle de l'icône.
 
 ## Développement
 
