@@ -20,7 +20,8 @@ varient chaque jour** et des **volets qui suivent le lever / coucher du soleil**
 - ✅ **Mode test accéléré** pour voir l'effet obtenu (et mode « à blanc » sans piloter les appareils)
 - ✅ Volets parfois **à mi-hauteur** l'après-midi, **fermés en cas de vigilance météo** orange ou rouge
 - ✅ **Confidentialité** : planning absent de l'historique, mode discret, tirage renouvelé à chaque départ
-- ✅ Aperçu du planning sur 48 h, reprise après redémarrage, restauration de l'état initial
+- ✅ Compatible avec les **commandes à bascule** (même signal pour marche et arrêt) : jamais d'arrêt envoyé à un appareil que la simulation n'a pas allumé
+- ✅ Aperçu du planning sur 48 h, reprise après redémarrage, remise en état à l'arrêt
 
 ## Installation
 
@@ -47,7 +48,7 @@ Ensuite : *Paramètres → Appareils et services → Ajouter une intégration �
 | **Activité en journée** | Uniquement si des appareils de journée sont choisis : niveau d'activité (aucune, faible, moyenne, élevée) et, pour les `media_player`, média à lire (ex. URL d'un flux radio), type et volume. |
 | **Créneaux d'activité en journée** | Si l'activité en journée est active : pour chacun des 4 créneaux (matinée, déjeuner, après-midi, fin d'après-midi), début au plus tôt, début au plus tard et durée maximale (0 = créneau désactivé). |
 | **Habitudes** | Réveil (semaine / week-end), dîner, coucher (semaine / vendredi-samedi), variabilité ± minutes, décalages des volets par rapport au soleil, heure d'extinction de l'éclairage extérieur, éclairage extérieur au départ du matin. Si des volets sont choisis : mi-hauteur (activée ou non, position) et **vigilance météo** (entité, niveau à partir duquel fermer). |
-| **Déclenchement & test** | Démarrage auto quand tout le monde est parti (entité de présence, `zone.home` par défaut) + délai, arrêt auto au retour, restauration de l'état initial, **mode discret**, réglages par défaut du mode test. |
+| **Déclenchement & test** | Démarrage auto quand tout le monde est parti (entité de présence, `zone.home` par défaut) + délai, arrêt auto au retour, remise en état à l'arrêt, **mode discret**, réglages par défaut du mode test. |
 
 ## Comment la simulation est construite
 
@@ -126,6 +127,25 @@ Si l'entité devient indisponible, la dernière situation connue est conservée.
 
 > La mi-hauteur n'est utilisée que pour les volets qui savent se positionner ; les autres l'ignorent.
 
+### Appareils marche/arrêt et commandes à bascule
+
+Certains appareils sont pilotés par une commande **à bascule** : le même signal sert à allumer et
+à éteindre (télécommande infrarouge ou radio, bouton unique…). Envoyer « éteindre » à un appareil
+déjà éteint l'allumerait. SimAway applique donc une règle stricte à tous les appareils marche/arrêt
+(lumières, prises, éclairage extérieur, appareils de journée) :
+
+- **au départ de la simulation (ou d'un test), ils sont supposés éteints**, quel que soit l'état
+  affiché dans Home Assistant (souvent supposé, justement, pour ces commandes) ;
+- une commande d'arrêt n'est envoyée **que si la simulation en cours a allumé l'appareil** ;
+  une seconde commande de marche n'est jamais envoyée à un appareil déjà allumé par la simulation ;
+- au démarrage en cours de journée, le rattrapage **n'envoie que des allumages** ;
+- à l'arrêt (avec remise en état) ou à la fin d'un test, seuls les appareils **allumés par la
+  simulation** sont éteints, une seule fois ; les autres ne reçoivent aucune commande ;
+- la liste des appareils allumés est conservée en cas de redémarrage de Home Assistant.
+
+Les volets ne sont pas concernés (ouverture et fermeture sont deux commandes distinctes) :
+ils retrouvent leur position de départ à la remise en état.
+
 ### Plages de fonctionnement par appareil
 
 Chaque appareil peut recevoir une contrainte horaire facultative, appliquée après la génération du planning :
@@ -152,7 +172,7 @@ Le planning est **déterministe pour une journée donnée** : l'aperçu correspo
 |---|---|
 | `switch` **Simulation de présence** | ON = simulation en cours *ou programmée*. ON démarre immédiatement, OFF arrête / annule. |
 | `datetime` **Démarrage programmé** | Choisir une date/heure pour **anticiper** le démarrage (ex. la veille du départ). |
-| `switch` **Mode test (accéléré)** | Rejoue le planning du jour en accéléré, puis restaure l'état des appareils. |
+| `switch` **Mode test (accéléré)** | Rejoue le planning du jour en accéléré, puis éteint ce que le test a allumé et remet les volets en place. |
 | `button` **Aperçu du planning** | Affiche les 48 prochaines heures dans une notification. |
 | `sensor` **État** | `off` / `scheduled` / `active` / `test`, avec les 10 prochaines actions en attributs (et l'heure simulée pendant un test). |
 | `sensor` **Prochaine action** | Horodatage de la prochaine action, avec sa description en attribut. |
@@ -213,7 +233,8 @@ data:
 Une notification résume le test ; chaque action apparaît dans le **Journal**
 (avec l'heure simulée, ex. `[test HH:MM] allumé (Cuisine · dîner)`) et
 l'attribut `simulated_time` du capteur *État* indique où en est la journée.
-À la fin (ou en coupant l'interrupteur), **les appareils retrouvent leur état initial**.
+À la fin (ou en coupant l'interrupteur), **les appareils allumés par le test sont éteints** et les volets
+reprennent leur position de départ.
 
 ### Autres actions
 

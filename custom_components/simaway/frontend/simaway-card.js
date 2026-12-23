@@ -285,7 +285,7 @@ class SimawayCard extends HTMLElement {
           <div class="section-title">Mode test</div>
           ${
             status === "test"
-              ? `<div class="line"><span class="hint">Les appareils retrouveront leur état initial à la fin.</span>
+              ? `<div class="line"><span class="hint">Ce que le test allume sera éteint à la fin.</span>
                  <button class="warn" data-action="test" ${disabled}>Arrêter le test</button></div>`
               : `<div class="line">
                   <select data-field="period">

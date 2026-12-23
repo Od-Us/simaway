@@ -200,6 +200,11 @@ class SimawayEngine:
         self._media_ids: set[str] = set()
         self._dry_run = False
         self._snapshot: dict[str, dict[str, Any]] = {}
+        # Appareils marche/arrêt allumés par la simulation en cours. Au départ,
+        # on les suppose tous éteints : un appareil n'est jamais « éteint » par
+        # le simulateur s'il ne l'a pas allumé lui-même (indispensable pour les
+        # commandes à bascule, qui envoient le même signal pour marche et arrêt).
+        self._turned_on: set[str] = set()
         self._listeners: list[Callable[[], None]] = []
         self._unsub_next: Callable[[], None] | None = None
         self._unsub_start: Callable[[], None] | None = None
@@ -346,6 +351,7 @@ class SimawayEngine:
             )
         stored = await self._store.async_load() or {}
         self._snapshot = stored.get("snapshot") or {}
+        self._turned_on = set(stored.get("turned_on") or [])
         if stored.get("seed"):
             self._seed = stored["seed"]
         else:
@@ -388,6 +394,7 @@ class SimawayEngine:
                 "scheduled_start": self.scheduled_start.isoformat() if self.scheduled_start else None,
                 "started_at": self.started_at.isoformat() if self.started_at else None,
                 "snapshot": self._snapshot if self.state == STATE_ACTIVE else {},
+                "turned_on": sorted(self._turned_on) if self.state == STATE_ACTIVE else [],
                 "seed": self._seed,
             }
         )
@@ -433,6 +440,7 @@ class SimawayEngine:
         now = dt_util.utcnow()
         if not resume:
             self._snapshot = self._take_snapshot()
+            self._turned_on = set()
         self.source = source
         self.scheduled_start = None
         self.started_at = now
@@ -462,7 +470,16 @@ class SimawayEngine:
             # « attendu » à cet instant, de façon étalée sur quelques minutes.
             past = self.plan_window(now - CATCH_UP_LOOKBACK, now)
             for action in desired_states(past, now, CATCH_UP_LOOKBACK).values():
-                if self.weather_alert and action.domain == "cover":
+                if action.domain != "cover":
+                    # Marche/arrêt : supposés éteints au départ. On ne rattrape que
+                    # les allumages, sans se fier à l'état affiché (souvent supposé
+                    # pour les commandes à bascule) ; jamais d'arrêt de rattrapage.
+                    if not action.is_on or action.entity_id in self._turned_on:
+                        continue
+                    delay = timedelta(seconds=random.uniform(5, 180))
+                    queue.append(replace(action, when=now + delay, reason=f"{action.reason} (rattrapage)"))
+                    continue
+                if self.weather_alert:
                     action = replace(action, service=SERVICE_CLOSE, position=None, reason="vigilance météo")
                 if not self._already_in_state(action):
                     delay = timedelta(seconds=random.uniform(5, 180))
@@ -492,6 +509,7 @@ class SimawayEngine:
         if restore and previous in (STATE_ACTIVE, STATE_TEST) and not self._dry_run:
             await self._async_restore()
         self._snapshot = {}
+        self._turned_on = set()
         self.scheduled_start = None
         self.started_at = None
         self.test_info = None
@@ -512,7 +530,7 @@ class SimawayEngine:
         speed: float | None = None,
         dry_run: bool | None = None,
     ) -> None:
-        """Rejoue le planning du jour en accéléré, puis restaure l'état initial."""
+        """Rejoue le planning du jour en accéléré, puis éteint ce qu'il a allumé."""
         if self.state in (STATE_ACTIVE, STATE_SCHEDULED):
             raise HomeAssistantError("Arrêtez la simulation avant de lancer un test")
         if not self.entity_ids:
@@ -544,6 +562,7 @@ class SimawayEngine:
 
         self._cancel_timers()
         self._snapshot = self._take_snapshot()
+        self._turned_on = set()
         now = dt_util.utcnow()
         sim_start = actions[0].when - timedelta(minutes=2)
         real_start = now + timedelta(seconds=2)
@@ -569,7 +588,8 @@ class SimawayEngine:
             f"{dt_util.as_local(sim_start):%H:%M} → {dt_util.as_local(actions[-1].when):%H:%M}) "
             f"est rejoué en accéléré ×{speed:g}, soit environ {duration:.0f} min."
             + ("\n\nMode *dry-run* : aucun appareil ne sera piloté, suivez le journal." if dry_run else "")
-            + "\n\nL'état initial des appareils sera restauré à la fin du test.",
+            + "\n\nAu départ, les appareils marche/arrêt sont supposés éteints ; à la fin du test, "
+            "ceux qu'il a allumés sont éteints et les volets reprennent leur position.",
         )
         self._arm()
         self._notify()
@@ -617,6 +637,11 @@ class SimawayEngine:
             int(state.attributes.get("supported_features", 0)) & COVER_SET_POSITION
         ):
             skip_reason = "volet sans réglage de position"
+        elif action.domain != "cover":
+            if action.is_on and action.entity_id in self._turned_on:
+                skip_reason = "déjà allumé par la simulation"
+            elif not action.is_on and action.entity_id not in self._turned_on:
+                skip_reason = "pas allumé par la simulation : aucune commande d'arrêt"
         if self.state == STATE_TEST and self.test_info:
             original = self.test_info["original"].get(id(action), action)
             when = f"[test {dt_util.as_local(original.when):%H:%M}] "
@@ -639,6 +664,7 @@ class SimawayEngine:
             _LOGGER.debug("%s : %s", action.entity_id, skip_reason)
             return
         if self._dry_run:
+            self._track(action)
             return
         if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
             _LOGGER.debug("%s indisponible, action ignorée", action.entity_id)
@@ -657,6 +683,18 @@ class SimawayEngine:
                 )
         except Exception:  # noqa: BLE001 - une erreur d'appareil ne doit pas stopper la simulation
             _LOGGER.exception("Échec de l'action %s sur %s", action.service, action.entity_id)
+            if action.is_on:
+                return  # allumage probablement non effectué : rien à éteindre plus tard
+        self._track(action)
+
+    def _track(self, action: Action) -> None:
+        """Mémorise les appareils marche/arrêt allumés par la simulation."""
+        if action.domain == "cover":
+            return
+        if action.is_on:
+            self._turned_on.add(action.entity_id)
+        else:
+            self._turned_on.discard(action.entity_id)
 
     async def _async_media(self, entity_id: str, turn_on: bool, volume: float | None = None) -> None:
         """Pilote un lecteur (enceinte, TV...) selon ce qu'il sait faire.
@@ -716,6 +754,24 @@ class SimawayEngine:
         return snapshot
 
     async def _async_restore(self) -> None:
+        # Marche/arrêt : supposés éteints au départ, on éteint uniquement ce que
+        # la simulation a allumé (une seule commande, même pour une bascule).
+        for entity_id in sorted(self._turned_on):
+            domain = entity_id.split(".", 1)[0]
+            current = self.hass.states.get(entity_id)
+            if current is None or current.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+                _LOGGER.warning("%s indisponible : impossible de l'éteindre", entity_id)
+                continue
+            try:
+                if domain == "media_player":
+                    await self._async_media(entity_id, False)
+                else:
+                    await self.hass.services.async_call(
+                        domain, "turn_off", {ATTR_ENTITY_ID: entity_id}, blocking=False
+                    )
+            except Exception:  # noqa: BLE001
+                _LOGGER.exception("Impossible d'éteindre %s", entity_id)
+        self._turned_on = set()
         for entity_id, saved in self._snapshot.items():
             domain = entity_id.split(".", 1)[0]
             current = self.hass.states.get(entity_id)
@@ -723,8 +779,6 @@ class SimawayEngine:
                 continue
             data: dict[str, Any] = {ATTR_ENTITY_ID: entity_id}
             if domain == "media_player":
-                if saved["state"] not in MEDIA_ON_STATES and current.state in MEDIA_ON_STATES:
-                    await self._async_media(entity_id, False)
                 if saved.get("volume") is not None and current.attributes.get("volume_level") != saved["volume"]:
                     try:
                         await self.hass.services.async_call(
@@ -750,9 +804,7 @@ class SimawayEngine:
                 else:
                     continue
             else:
-                if current.state == saved["state"] or saved["state"] not in ("on", "off"):
-                    continue
-                service = "turn_on" if saved["state"] == "on" else "turn_off"
+                continue  # marche/arrêt : déjà traités ci-dessus
             try:
                 await self.hass.services.async_call(domain, service, data, blocking=False)
             except Exception:  # noqa: BLE001

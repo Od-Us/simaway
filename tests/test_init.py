@@ -503,3 +503,85 @@ async def test_options_flow_vigilance_and_discreet(hass: HomeAssistant, setup):
     assert entry.options["vigilance_level"] == "red"
     assert entry.options["cover_half_position"] == 40
     assert entry.options["discreet"] is False
+
+
+# ------------------------------------------- commandes marche/arrêt (bascule)
+async def test_no_off_command_without_prior_on(hass: HomeAssistant, setup):
+    from custom_components.simaway.planner import Action
+
+    entry, calls = setup
+    engine = entry.runtime_data
+    now = dt_util.utcnow()
+    # Lampe affichée « allumée » mais jamais allumée par la simulation : aucun arrêt envoyé
+    hass.states.async_set("light.salon", "on")
+    await engine._async_execute(Action(now, "light.salon", "turn_off", "Salon", "test"))
+    await hass.async_block_till_done()
+    assert not calls[("light", "turn_off")]
+    # Allumée par la simulation → l'arrêt est envoyé
+    await engine._async_execute(Action(now, "light.salon", "turn_on", "Salon", "test"))
+    await engine._async_execute(Action(now, "light.salon", "turn_on", "Salon", "test"))  # 2e marche ignorée
+    await engine._async_execute(Action(now, "light.salon", "turn_off", "Salon", "test"))
+    await engine._async_execute(Action(now, "light.salon", "turn_off", "Salon", "test"))  # 2e arrêt ignoré
+    await hass.async_block_till_done()
+    assert len(calls[("light", "turn_on")]) == 1
+    assert len(calls[("light", "turn_off")]) == 1
+
+
+@pytest.mark.freeze_time("2026-12-16 20:00:00+00:00")  # 21h à Paris
+async def test_catch_up_only_turns_on(hass: HomeAssistant, setup, freezer: FrozenDateTimeFactory):
+    _, calls = setup
+    # La cuisine semble allumée et le salon aussi : au départ on les suppose éteints,
+    # donc pas d'arrêt de rattrapage pour la cuisine, et le salon est allumé (une fois).
+    hass.states.async_set("light.cuisine", "on")
+    hass.states.async_set("light.salon", "on")
+    await hass.services.async_call(DOMAIN, "start", {}, blocking=True)
+    freezer.tick(timedelta(minutes=4))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert not calls[("light", "turn_off")]
+    assert [c.data["entity_id"] for c in calls[("light", "turn_on")]] == ["light.salon"]
+
+
+async def test_stop_turns_off_only_what_simulation_turned_on(hass: HomeAssistant, setup):
+    from custom_components.simaway.planner import Action
+
+    entry, calls = setup
+    engine = entry.runtime_data
+    hass.states.async_set("light.cuisine", "on")  # allumée par l'occupant, pas par la simulation
+    await hass.services.async_call(DOMAIN, "start", {}, blocking=True)
+    engine._queue.clear()
+    await engine._async_execute(Action(dt_util.utcnow(), "light.salon", "turn_on", "Salon", "test"))
+    await hass.async_block_till_done()
+    await hass.services.async_call(DOMAIN, "stop", {"restore": True}, blocking=True)
+    await hass.async_block_till_done()
+    assert [c.data["entity_id"] for c in calls[("light", "turn_off")]] == ["light.salon"]
+    assert len(calls[("light", "turn_on")]) == 1  # jamais de « remise en marche » de la cuisine
+
+
+async def test_turned_on_survives_restart(hass: HomeAssistant, setup):
+    from custom_components.simaway.planner import Action
+
+    entry, calls = setup
+    await hass.services.async_call(DOMAIN, "start", {}, blocking=True)
+    await entry.runtime_data._async_execute(Action(dt_util.utcnow(), "light.salon", "turn_on", "Salon", "test"))
+    await entry.runtime_data._async_save()
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    engine = entry.runtime_data
+    await engine._async_execute(Action(dt_util.utcnow(), "light.salon", "turn_off", "Salon", "test"))
+    await hass.async_block_till_done()
+    assert [c.data["entity_id"] for c in calls[("light", "turn_off")]] == ["light.salon"]
+
+
+async def test_test_mode_balanced_commands(hass: HomeAssistant, setup, freezer: FrozenDateTimeFactory):
+    _, calls = setup
+    hass.states.async_set("light.cuisine", "on")
+    await hass.services.async_call(DOMAIN, "test", {"period": "full_day", "speed": 600}, blocking=True)
+    for _ in range(60):
+        freezer.tick(timedelta(seconds=5))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+    for entity in ("light.salon", "light.cuisine"):
+        ons = [c for c in calls[("light", "turn_on")] if c.data["entity_id"] == entity]
+        offs = [c for c in calls[("light", "turn_off")] if c.data["entity_id"] == entity]
+        assert len(offs) <= len(ons), entity  # jamais plus d'arrêts que de marches

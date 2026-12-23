@@ -87,7 +87,7 @@
           "presence_entity": "Presence entity (zone.home = number of people)",
           "departure_delay": "Delay after departure",
           "auto_stop": "Stop automatically when someone comes back",
-          "restore_on_stop": "Restore the initial device states when stopping",
+          "restore_on_stop": "Reset on stop (turn off what the simulation turned on, covers back to their initial position)",
           "test_period": "Period replayed in test mode",
           "test_speed": "Test mode speed-up",
           "test_dry_run": "Dry-run test (logbook only, no device is controlled)",
@@ -181,7 +181,7 @@
           "presence_entity": "Presence entity (zone.home = number of people)",
           "departure_delay": "Delay after departure",
           "auto_stop": "Stop automatically when someone comes back",
-          "restore_on_stop": "Restore the initial device states when stopping",
+          "restore_on_stop": "Reset on stop (turn off what the simulation turned on, covers back to their initial position)",
           "test_period": "Period replayed in test mode",
           "test_speed": "Test mode speed-up",
           "test_dry_run": "Dry-run test (logbook only, no device is controlled)",
@@ -290,13 +290,13 @@
       "fields": {
         "restore": {
           "name": "Restore",
-          "description": "Put devices back in their pre-simulation state."
+          "description": "Turn off what the simulation turned on and put covers back to their initial position."
         }
       }
     },
     "test": {
       "name": "Test simulation",
-      "description": "Replay today's schedule at high speed, then restore the initial state.",
+      "description": "Replay today's schedule at high speed, then turn off what the test turned on and put covers back.",
       "fields": {
         "period": {
           "name": "Period",

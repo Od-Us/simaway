@@ -87,7 +87,7 @@
           "presence_entity": "Entité de présence (zone.home = nombre de personnes)",
           "departure_delay": "Délai après le départ",
           "auto_stop": "Arrêter automatiquement au retour",
-          "restore_on_stop": "Restaurer l'état initial des appareils à l'arrêt",
+          "restore_on_stop": "Remettre en état à l'arrêt (éteindre ce que la simulation a allumé, volets en position de départ)",
           "test_period": "Période rejouée en mode test",
           "test_speed": "Accélération du mode test",
           "test_dry_run": "Mode test « à blanc » (journal uniquement, aucun appareil piloté)",
@@ -181,7 +181,7 @@
           "presence_entity": "Entité de présence (zone.home = nombre de personnes)",
           "departure_delay": "Délai après le départ",
           "auto_stop": "Arrêter automatiquement au retour",
-          "restore_on_stop": "Restaurer l'état initial des appareils à l'arrêt",
+          "restore_on_stop": "Remettre en état à l'arrêt (éteindre ce que la simulation a allumé, volets en position de départ)",
           "test_period": "Période rejouée en mode test",
           "test_speed": "Accélération du mode test",
           "test_dry_run": "Mode test « à blanc » (journal uniquement, aucun appareil piloté)",
@@ -290,13 +290,13 @@
       "fields": {
         "restore": {
           "name": "Restaurer",
-          "description": "Remettre les appareils dans leur état d'avant la simulation."
+          "description": "Éteindre ce que la simulation a allumé et remettre les volets en position de départ."
         }
       }
     },
     "test": {
       "name": "Tester la simulation",
-      "description": "Rejoue le planning du jour en accéléré puis restaure l'état initial.",
+      "description": "Rejoue le planning du jour en accéléré, puis éteint ce que le test a allumé et remet les volets en place.",
       "fields": {
         "period": {
           "name": "Période",
