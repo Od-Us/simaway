@@ -6,16 +6,16 @@ from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity import Entity
 
 from .const import DOMAIN, NAME
-from .engine import SimawayEngine
+from .engine import HomeOnEngine
 
 
-class SimawayEntity(Entity):
+class HomeOnEntity(Entity):
     """Entité rattachée au moteur, mise à jour à chaque changement."""
 
     _attr_has_entity_name = True
     _attr_should_poll = False
 
-    def __init__(self, engine: SimawayEngine, key: str) -> None:
+    def __init__(self, engine: HomeOnEngine, key: str) -> None:
         self.engine = engine
         self._attr_translation_key = key
         self._attr_unique_id = f"{engine.entry.entry_id}_{key}"

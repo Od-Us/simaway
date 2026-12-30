@@ -8,19 +8,19 @@ from homeassistant.components.switch import SwitchEntity
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from . import SimawayConfigEntry
+from . import HomeOnConfigEntry
 from .const import STATE_ACTIVE, STATE_SCHEDULED, STATE_TEST
-from .entity import SimawayEntity
+from .entity import HomeOnEntity
 
 
 async def async_setup_entry(
-    hass: HomeAssistant, entry: SimawayConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
+    hass: HomeAssistant, entry: HomeOnConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     engine = entry.runtime_data
     async_add_entities([SimulationSwitch(engine, "simulation"), TestSwitch(engine, "test_mode")])
 
 
-class SimulationSwitch(SimawayEntity, SwitchEntity):
+class SimulationSwitch(HomeOnEntity, SwitchEntity):
     """Allumé = simulation en cours ou programmée."""
 
     @property
@@ -41,7 +41,7 @@ class SimulationSwitch(SimawayEntity, SwitchEntity):
         await self.engine.async_stop()
 
 
-class TestSwitch(SimawayEntity, SwitchEntity):
+class TestSwitch(HomeOnEntity, SwitchEntity):
     """Rejoue le planning du jour en accéléré, puis restaure l'état initial."""
 
     _attr_icon = "mdi:play-speed"

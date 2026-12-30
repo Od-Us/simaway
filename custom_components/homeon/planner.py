@@ -233,7 +233,7 @@ class Planner:
         devices: list[Device],
         roles: dict[str, str] | None = None,
         config: ScheduleConfig | None = None,
-        seed: str = "simaway",
+        seed: str = "homeon",
     ) -> None:
         self.devices = list(devices)
         self.config = config or ScheduleConfig()

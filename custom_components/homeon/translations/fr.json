@@ -97,8 +97,8 @@
         }
       },
       "user": {
-        "title": "Sauvegarde trouvée",
-        "description": "Une sauvegarde de la configuration de HomeOn a été trouvée dans le dossier de configuration de Home Assistant.",
+        "title": "Configuration existante trouvée",
+        "description": "Une configuration précédente a été trouvée (sauvegarde HomeOn ou ancienne intégration « simaway »).",
         "menu_options": {
           "restore": "Restaurer la configuration sauvegardée",
           "devices": "Nouvelle configuration"
@@ -106,7 +106,7 @@
       },
       "restore": {
         "title": "Restaurer la sauvegarde",
-        "description": "Sauvegarde du {created} (fichier `homeon_sauvegarde.json` du dossier de configuration) : {devices} appareil(s), {constraints} plage(s) de fonctionnement.\n\nAppareils introuvables dans Home Assistant : {missing}.\n\nValidez pour remplacer la configuration par celle de la sauvegarde."
+        "description": "Source : {source}.\n\n{devices} appareil(s), {constraints} plage(s) de fonctionnement.\n\nAppareils introuvables dans Home Assistant : {missing}.\n\nValidez pour remplacer la configuration par celle-ci."
       }
     }
   },
@@ -211,7 +211,7 @@
       },
       "restore": {
         "title": "Restaurer la sauvegarde",
-        "description": "Sauvegarde du {created} (fichier `homeon_sauvegarde.json` du dossier de configuration) : {devices} appareil(s), {constraints} plage(s) de fonctionnement.\n\nAppareils introuvables dans Home Assistant : {missing}.\n\nValidez pour remplacer la configuration par celle de la sauvegarde."
+        "description": "Source : {source}.\n\n{devices} appareil(s), {constraints} plage(s) de fonctionnement.\n\nAppareils introuvables dans Home Assistant : {missing}.\n\nValidez pour remplacer la configuration par celle-ci."
       }
     },
     "abort": {

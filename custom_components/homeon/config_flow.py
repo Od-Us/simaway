@@ -55,7 +55,7 @@ from .const import (
     PERIODS,
     VIGILANCE_LEVELS,
 )
-from .backup import async_read_backup, summary
+from .backup import async_read_backup, clean_options, legacy_entry, summary
 from .engine import area_name
 from .planner import DAYTIME_LEVELS, CONSTRAINT_CUSTOM, CONSTRAINT_NONE, CONSTRAINTS, ROLES, guess_role
 
@@ -72,7 +72,7 @@ def _minutes(low: int, high: int) -> selector.NumberSelector:
     )
 
 
-class _SimawaySteps:
+class _HomeOnSteps:
     """Étapes communes à la création et à la modification des options."""
 
     hass: Any
@@ -325,25 +325,35 @@ class _SimawaySteps:
         return self.async_show_form(step_id="behavior", data_schema=schema)
 
     async def async_step_restore(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Restaure la configuration depuis /config/homeon_sauvegarde.json."""
-        try:
-            backup = await async_read_backup(self.hass)
-        except HomeAssistantError:
-            return self.async_abort(reason="invalid_backup")
-        if backup is None:
-            return self.async_abort(reason="no_backup")
+        """Restaure la configuration : ancienne intégration « simaway » ou fichier de sauvegarde."""
+        legacy = self._legacy_entry()
+        if legacy is not None:
+            backup = {"legacy": True, "options": clean_options(dict(legacy.options))}
+        else:
+            try:
+                backup = await async_read_backup(self.hass)
+            except HomeAssistantError:
+                return self.async_abort(reason="invalid_backup")
+            if backup is None:
+                return self.async_abort(reason="no_backup")
         if user_input is not None:
             self._data = dict(backup["options"])
+            if legacy is not None:
+                # Supprime l'ancienne entrée : ses entités libèrent leurs noms pour HomeOn.
+                await self.hass.config_entries.async_remove(legacy.entry_id)
             return self._finish()
         return self.async_show_form(
             step_id="restore", data_schema=vol.Schema({}), description_placeholders=summary(self.hass, backup)
         )
 
+    def _legacy_entry(self) -> Any:
+        return None
+
     def _finish(self) -> ConfigFlowResult:
         raise NotImplementedError
 
 
-class SimawayConfigFlow(_SimawaySteps, ConfigFlow, domain=DOMAIN):
+class HomeOnConfigFlow(_HomeOnSteps, ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
     def __init__(self) -> None:
@@ -356,10 +366,13 @@ class SimawayConfigFlow(_SimawaySteps, ConfigFlow, domain=DOMAIN):
             has_backup = await async_read_backup(self.hass) is not None
         except HomeAssistantError:
             has_backup = False
-        if has_backup:
+        if has_backup or self._legacy_entry() is not None:
             # Réinstallation : proposer de reprendre la configuration sauvegardée.
             return self.async_show_menu(step_id="user", menu_options=["restore", "devices"])
         return await self.async_step_devices(user_input)
+
+    def _legacy_entry(self) -> Any:
+        return legacy_entry(self.hass)
 
     def _finish(self) -> ConfigFlowResult:
         return self.async_create_entry(title=NAME, data={}, options=self._data)
@@ -367,10 +380,10 @@ class SimawayConfigFlow(_SimawaySteps, ConfigFlow, domain=DOMAIN):
     @staticmethod
     @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
-        return SimawayOptionsFlow()
+        return HomeOnOptionsFlow()
 
 
-class SimawayOptionsFlow(_SimawaySteps, OptionsFlow):
+class HomeOnOptionsFlow(_HomeOnSteps, OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         self._data = dict(self.config_entry.options)
         return self.async_show_menu(step_id="init", menu_options=["devices", "restore"])

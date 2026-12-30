@@ -20,7 +20,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
-from custom_components.simaway.const import DOMAIN
+from custom_components.homeon.const import DOMAIN
 
 OPTIONS = {
     "lights": ["light.salon", "light.cuisine"],
@@ -190,7 +190,7 @@ async def test_catch_up_when_leaving_in_the_evening(hass: HomeAssistant, setup, 
     entry, calls = setup
     hass.config_entries.async_update_entry(entry, options={**entry.options, "discreet": False})
     await hass.async_block_till_done()
-    events = async_capture_events(hass, "simaway_action")
+    events = async_capture_events(hass, "homeon_action")
     hass.states.async_set("cover.salon", "open")
     await hass.services.async_call(DOMAIN, "start", {}, blocking=True)
     freezer.tick(timedelta(minutes=4))
@@ -263,11 +263,11 @@ async def test_card_is_registered(hass: HomeAssistant, hass_client):
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    assert any("/simaway/simaway-card.js" in url for url in hass.data[DATA_EXTRA_MODULE_URL].urls)
+    assert any("/homeon/homeon-card.js" in url for url in hass.data[DATA_EXTRA_MODULE_URL].urls)
     client = await hass_client()
-    resp = await client.get("/simaway/simaway-card.js")
+    resp = await client.get("/homeon/homeon-card.js")
     assert resp.status == 200
-    assert "customElements.define(\"simaway-card\"" in await resp.text()
+    assert "customElements.define(\"homeon-card\"" in await resp.text()
 
 
 async def test_garden_and_constraints_in_preview(hass: HomeAssistant, setup):
@@ -379,8 +379,8 @@ async def test_planning_attributes_not_recorded(hass: HomeAssistant, setup):
 
 
 async def test_discreet_mode_no_logbook_no_events(hass: HomeAssistant, setup, freezer: FrozenDateTimeFactory):
-    events = async_capture_events(hass, "simaway_action")
-    states = async_capture_events(hass, "simaway_state_changed")
+    events = async_capture_events(hass, "homeon_action")
+    states = async_capture_events(hass, "homeon_state_changed")
     await hass.services.async_call(DOMAIN, "start", {}, blocking=True)
     for _ in range(30):
         freezer.tick(timedelta(minutes=30))
@@ -441,7 +441,7 @@ async def test_vigilance_closes_covers_until_end(hass: HomeAssistant, setup, fre
 
 
 async def test_vigilance_meteoalarm_red_and_threshold(hass: HomeAssistant):
-    from custom_components.simaway.engine import alert_level
+    from custom_components.homeon.engine import alert_level
     from homeassistant.core import State
 
     assert alert_level(State("binary_sensor.meteoalarm", "on", {"awareness_level": "4; red"})) == 4
@@ -452,7 +452,7 @@ async def test_vigilance_meteoalarm_red_and_threshold(hass: HomeAssistant):
 
 
 async def test_vigilance_end_resumes_plan_and_half_height_execution(hass: HomeAssistant, setup):
-    from custom_components.simaway.planner import Action
+    from custom_components.homeon.planner import Action
 
     entry, calls = setup
     calls[("cover", "set_cover_position")] = async_mock_service(hass, "cover", "set_cover_position")
@@ -520,7 +520,7 @@ async def test_options_flow_vigilance_and_discreet(hass: HomeAssistant, setup):
 
 # ------------------------------------------- commandes marche/arrêt (bascule)
 async def test_no_off_command_without_prior_on(hass: HomeAssistant, setup):
-    from custom_components.simaway.planner import Action
+    from custom_components.homeon.planner import Action
 
     entry, calls = setup
     engine = entry.runtime_data
@@ -556,7 +556,7 @@ async def test_catch_up_only_turns_on(hass: HomeAssistant, setup, freezer: Froze
 
 
 async def test_stop_turns_off_only_what_simulation_turned_on(hass: HomeAssistant, setup):
-    from custom_components.simaway.planner import Action
+    from custom_components.homeon.planner import Action
 
     entry, calls = setup
     engine = entry.runtime_data
@@ -572,7 +572,7 @@ async def test_stop_turns_off_only_what_simulation_turned_on(hass: HomeAssistant
 
 
 async def test_turned_on_survives_restart(hass: HomeAssistant, setup):
-    from custom_components.simaway.planner import Action
+    from custom_components.homeon.planner import Action
 
     entry, calls = setup
     await hass.services.async_call(DOMAIN, "start", {}, blocking=True)
@@ -666,3 +666,27 @@ async def test_restore_service_and_options_menu(hass: HomeAssistant, setup):
     result = await hass.config_entries.options.async_init(entry.entry_id)
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "restore"})
     assert result["type"] == "abort" and result["reason"] == "invalid_backup"
+
+
+async def test_migration_from_legacy_simaway_entry(hass: HomeAssistant, setup):
+    entry, _ = setup
+    options = dict(entry.options)
+    assert await hass.config_entries.async_remove(entry.entry_id)
+    Path(hass.config.path("homeon_sauvegarde.json")).unlink()
+    # Ancienne installation « simaway » : entrée et entité encore présentes
+    legacy = MockConfigEntry(domain="simaway", options={**options, "jitter": 9}, title="Simulateur de présence")
+    legacy.add_to_hass(hass)
+    er.async_get(hass).async_get_or_create(
+        "switch", "simaway", "x_simulation", suggested_object_id="simulateur_de_presence_presence_simulation",
+        config_entry=legacy,
+    )
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    assert result["type"] == "menu"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "restore"})
+    assert "simaway" in result["description_placeholders"]["source"]
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    await hass.async_block_till_done()
+    assert result["type"] == "create_entry" and result["options"]["jitter"] == 9
+    assert not hass.config_entries.async_entries("simaway")
+    assert hass.states.get("switch.simulateur_de_presence_presence_simulation") is not None
+    assert hass.states.get("switch.simulateur_de_presence_presence_simulation_2") is None

@@ -11,7 +11,7 @@
     - condition: template
       value_template: "{{ 'vacances' in trigger.calendar_event.summary | lower }}"
   actions:
-    - action: simaway.start
+    - action: homeon.start
       data:
         start_at: "{{ trigger.calendar_event.start }}"
 
@@ -29,13 +29,13 @@
         message: "Tout le monde est parti. Activer la simulation de présence ?"
         data:
           actions:
-            - action: SIMAWAY_START
+            - action: HOMEON_START
               title: "Oui, démarrer"
 - alias: "HomeOn – réponse notification"
   triggers:
     - trigger: event
       event_type: mobile_app_notification_action
       event_data:
-        action: SIMAWAY_START
+        action: HOMEON_START
   actions:
-    - action: simaway.start
+    - action: homeon.start

@@ -182,7 +182,7 @@ def area_name(hass: HomeAssistant, entity_id: str) -> str:
     return NO_AREA
 
 
-class SimawayEngine:
+class HomeOnEngine:
     """Pilote la simulation : planification, exécution, test, présence."""
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:

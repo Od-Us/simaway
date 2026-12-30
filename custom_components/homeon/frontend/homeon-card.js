@@ -3,7 +3,7 @@
  * Chargée automatiquement par l'intégration : elle apparaît dans
  * « Ajouter une carte » du tableau de bord (rechercher « HomeOn »).
  *
- *   type: custom:simaway-card
+ *   type: custom:homeon-card
  *   title: Simulateur de présence   # facultatif
  *   show_schedule: true             # facultatif
  *   show_test: true                 # facultatif
@@ -50,7 +50,7 @@ function localInputValue(date) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-class SimawayCard extends HTMLElement {
+class HomeOnCard extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
@@ -106,7 +106,7 @@ class SimawayCard extends HTMLElement {
     const found = {};
     const registry = this._hass.entities || {};
     for (const entry of Object.values(registry)) {
-      if (entry.platform !== "simaway" || !entry.translation_key) continue;
+      if (entry.platform !== "homeon" || !entry.translation_key) continue;
       for (const [name, key] of Object.entries(KEYS)) {
         if (entry.translation_key === key) found[name] = entry.entity_id;
       }
@@ -137,7 +137,7 @@ class SimawayCard extends HTMLElement {
     try {
       const result = await this._hass.connection.sendMessagePromise({
         type: "call_service",
-        domain: "simaway",
+        domain: "homeon",
         service,
         service_data: data,
         ...(withResponse ? { return_response: true } : {}),
@@ -393,11 +393,11 @@ class SimawayCard extends HTMLElement {
   }
 }
 
-if (!customElements.get("simaway-card")) {
-  customElements.define("simaway-card", SimawayCard);
+if (!customElements.get("homeon-card")) {
+  customElements.define("homeon-card", HomeOnCard);
   window.customCards = window.customCards || [];
   window.customCards.push({
-    type: "simaway-card",
+    type: "homeon-card",
     name: "HomeOn – Simulateur de présence",
     description: "Démarrer, programmer, tester la simulation de présence et voir le planning.",
     preview: true,

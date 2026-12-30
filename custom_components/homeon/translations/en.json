@@ -97,8 +97,8 @@
         }
       },
       "user": {
-        "title": "Backup found",
-        "description": "A HomeOn configuration backup was found in the Home Assistant configuration folder.",
+        "title": "Existing configuration found",
+        "description": "A previous configuration was found (HomeOn backup or former “simaway” integration).",
         "menu_options": {
           "restore": "Restore the saved configuration",
           "devices": "New configuration"
@@ -106,7 +106,7 @@
       },
       "restore": {
         "title": "Restore the backup",
-        "description": "Backup from {created} (file `homeon_sauvegarde.json` in the configuration folder): {devices} device(s), {constraints} operating window(s).\n\nDevices not found in Home Assistant: {missing}.\n\nSubmit to replace the configuration with the backup."
+        "description": "Source: {source}.\n\n{devices} device(s), {constraints} operating window(s).\n\nDevices not found in Home Assistant: {missing}.\n\nSubmit to replace the configuration with this one."
       }
     }
   },
@@ -211,7 +211,7 @@
       },
       "restore": {
         "title": "Restore the backup",
-        "description": "Backup from {created} (file `homeon_sauvegarde.json` in the configuration folder): {devices} device(s), {constraints} operating window(s).\n\nDevices not found in Home Assistant: {missing}.\n\nSubmit to replace the configuration with the backup."
+        "description": "Source: {source}.\n\n{devices} device(s), {constraints} operating window(s).\n\nDevices not found in Home Assistant: {missing}.\n\nSubmit to replace the configuration with this one."
       }
     },
     "abort": {

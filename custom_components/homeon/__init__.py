@@ -27,13 +27,13 @@ from .const import (
     SERVICE_TEST,
 )
 from .backup import async_read_backup, async_write_backup, missing_entities
-from .engine import SimawayEngine
+from .engine import HomeOnEngine
 
-type SimawayConfigEntry = ConfigEntry[SimawayEngine]
+type HomeOnConfigEntry = ConfigEntry[HomeOnEngine]
 
 _LOGGER = logging.getLogger(__name__)
 
-CARD_URL = f"/{DOMAIN}/simaway-card.js"
+CARD_URL = f"/{DOMAIN}/homeon-card.js"
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -60,7 +60,7 @@ PREVIEW_SCHEMA = vol.Schema(
 )
 
 
-def _engine(hass: HomeAssistant) -> SimawayEngine:
+def _engine(hass: HomeAssistant) -> HomeOnEngine:
     for entry in hass.config_entries.async_entries(DOMAIN):
         if entry.state is ConfigEntryState.LOADED:
             return entry.runtime_data
@@ -74,7 +74,7 @@ async def _async_register_card(hass: HomeAssistant) -> None:
     from homeassistant.components.frontend import add_extra_js_url
     from homeassistant.components.http import StaticPathConfig
 
-    path = Path(__file__).parent / "frontend" / "simaway-card.js"
+    path = Path(__file__).parent / "frontend" / "homeon-card.js"
     await hass.http.async_register_static_paths([StaticPathConfig(CARD_URL, str(path), cache_headers=False)])
     integration = await async_get_integration(hass, DOMAIN)
     add_extra_js_url(hass, f"{CARD_URL}?v={integration.version}")
@@ -142,8 +142,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     return True
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: SimawayConfigEntry) -> bool:
-    engine = SimawayEngine(hass, entry)
+async def async_setup_entry(hass: HomeAssistant, entry: HomeOnConfigEntry) -> bool:
+    engine = HomeOnEngine(hass, entry)
     entry.runtime_data = engine
     await engine.async_setup()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -157,11 +157,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: SimawayConfigEntry) -> b
     return True
 
 
-async def _async_update_listener(hass: HomeAssistant, entry: SimawayConfigEntry) -> None:
+async def _async_update_listener(hass: HomeAssistant, entry: HomeOnConfigEntry) -> None:
     await hass.config_entries.async_reload(entry.entry_id)
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: SimawayConfigEntry) -> bool:
+async def async_unload_entry(hass: HomeAssistant, entry: HomeOnConfigEntry) -> bool:
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
         await entry.runtime_data.async_unload()

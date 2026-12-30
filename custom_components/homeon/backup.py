@@ -29,6 +29,13 @@ BACKUP_FILE = "homeon_sauvegarde.json"
 PREVIOUS_FILE = "homeon_sauvegarde.precedente.json"
 BACKUP_FORMAT = "homeon-configuration"
 BACKUP_VERSION = 1
+LEGACY_DOMAIN = "simaway"  # ancien nom technique de l'intégration
+
+
+def legacy_entry(hass: HomeAssistant) -> Any:
+    """Entrée de l'ancienne intégration « simaway », si elle existe encore."""
+    entries = hass.config_entries.async_entries(LEGACY_DOMAIN)
+    return entries[0] if entries else None
 
 
 def backup_path(hass: HomeAssistant, filename: str | None = None) -> Path:
@@ -132,8 +139,16 @@ def summary(hass: HomeAssistant, backup: dict[str, Any]) -> dict[str, str]:
         created = dt_util.parse_datetime(created).strftime("%d/%m/%Y à %H:%M")  # type: ignore[union-attr]
     except (TypeError, ValueError, AttributeError):
         pass
+    if backup.get("legacy"):
+        source = (
+            "configuration de l'ancienne intégration « simaway » (elle sera supprimée et ses entités "
+            "remplacées par celles de HomeOn)"
+        )
+    else:
+        source = f"fichier `{BACKUP_FILE}` du {created}"
     missing = missing_entities(hass, options)
     return {
+        "source": source,
         "created": created,
         "devices": str(len(device_ids(options))),
         "constraints": str(len(options.get(CONF_CONSTRAINTS) or {})),

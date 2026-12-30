@@ -1,5 +1,5 @@
 {
-  "domain": "simaway",
+  "domain": "homeon",
   "name": "HomeOn \u2013 Simulateur de pr\u00e9sence",
   "codeowners": [],
   "config_flow": true,
@@ -17,5 +17,5 @@
   "issue_tracker": "https://github.com/od-us/simaway/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "0.9.0"
+  "version": "1.0.0"
 }

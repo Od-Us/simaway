@@ -6,18 +6,18 @@ from homeassistant.components.button import ButtonEntity
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from . import SimawayConfigEntry
+from . import HomeOnConfigEntry
 from .const import DOMAIN
-from .entity import SimawayEntity
+from .entity import HomeOnEntity
 
 
 async def async_setup_entry(
-    hass: HomeAssistant, entry: SimawayConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
+    hass: HomeAssistant, entry: HomeOnConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     async_add_entities([PreviewButton(entry.runtime_data, "preview")])
 
 
-class PreviewButton(SimawayEntity, ButtonEntity):
+class PreviewButton(HomeOnEntity, ButtonEntity):
     """Affiche le planning des prochaines 48 h dans une notification."""
 
     _attr_icon = "mdi:calendar-search"

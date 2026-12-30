@@ -10,13 +10,13 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from . import SimawayConfigEntry
+from . import HomeOnConfigEntry
 from .const import STATES, STATE_TEST
-from .entity import SimawayEntity
+from .entity import HomeOnEntity
 
 
 async def async_setup_entry(
-    hass: HomeAssistant, entry: SimawayConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
+    hass: HomeAssistant, entry: HomeOnConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     engine = entry.runtime_data
     async_add_entities(
@@ -28,7 +28,7 @@ async def async_setup_entry(
     )
 
 
-class StatusSensor(SimawayEntity, SensorEntity):
+class StatusSensor(HomeOnEntity, SensorEntity):
     # Confidentialité : ces attributs (planning, heures de départ) sont visibles
     # en direct mais ne sont jamais écrits dans l'historique ni les sauvegardes.
     _unrecorded_attributes = frozenset(
@@ -80,7 +80,7 @@ class StatusSensor(SimawayEntity, SensorEntity):
         return attrs
 
 
-class NextActionSensor(SimawayEntity, SensorEntity):
+class NextActionSensor(HomeOnEntity, SensorEntity):
     _unrecorded_attributes = frozenset({"description", "entity_id", "action", "area", "reason"})
     _attr_device_class = SensorDeviceClass.TIMESTAMP
     _attr_icon = "mdi:calendar-clock"
@@ -104,7 +104,7 @@ class NextActionSensor(SimawayEntity, SensorEntity):
         }
 
 
-class NextActionDescriptionSensor(SimawayEntity, SensorEntity):
+class NextActionDescriptionSensor(HomeOnEntity, SensorEntity):
     """Description lisible de la prochaine action (ex. « HH:MM · Allumer Cuisine… »)."""
 
     _attr_icon = "mdi:text-box-outline"

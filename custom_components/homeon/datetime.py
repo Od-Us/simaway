@@ -8,17 +8,17 @@ from homeassistant.components.datetime import DateTimeEntity
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from . import SimawayConfigEntry
-from .entity import SimawayEntity
+from . import HomeOnConfigEntry
+from .entity import HomeOnEntity
 
 
 async def async_setup_entry(
-    hass: HomeAssistant, entry: SimawayConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
+    hass: HomeAssistant, entry: HomeOnConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     async_add_entities([ScheduledStart(entry.runtime_data, "scheduled_start")])
 
 
-class ScheduledStart(SimawayEntity, DateTimeEntity):
+class ScheduledStart(HomeOnEntity, DateTimeEntity):
     """Choisir une date/heure programme le démarrage de la simulation."""
 
     _attr_icon = "mdi:calendar-start"

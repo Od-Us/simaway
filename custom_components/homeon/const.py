@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from .planner import DEFAULT_DAYTIME_SLOTS
 
-DOMAIN = "simaway"
+DOMAIN = "homeon"
 NAME = "Simulateur de présence"
 
 # Appareils

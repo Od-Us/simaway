@@ -3,7 +3,7 @@
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from custom_components.simaway.planner import (
+from custom_components.homeon.planner import (
     KIND_COVER,
     KIND_LIGHT,
     KIND_SWITCH,
@@ -146,7 +146,7 @@ def test_house_without_areas():
 
 
 # ------------------------------------------------------------ jardin
-from custom_components.simaway.planner import (  # noqa: E402
+from custom_components.homeon.planner import (  # noqa: E402
     CONSTRAINT_CUSTOM,
     CONSTRAINT_DAY,
     CONSTRAINT_NIGHT,
@@ -258,7 +258,7 @@ def test_constraint_clamps_covers():
 
 
 # ----------------------------------------------------- activité en journée
-from custom_components.simaway.planner import KIND_MEDIA  # noqa: E402
+from custom_components.homeon.planner import KIND_MEDIA  # noqa: E402
 
 MEDIA = [
     Device("switch.prise_tv", KIND_MEDIA, "Salon"),
@@ -328,7 +328,7 @@ def test_media_balanced_and_never_overlapping():
 
 
 def test_custom_daytime_slots():
-    from custom_components.simaway.planner import DaytimeSlot
+    from custom_components.homeon.planner import DaytimeSlot
 
     slots = (
         DaytimeSlot(time(10, 0), time(10, 30), 60, "matinée"),

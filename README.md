@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="custom_components/simaway/brand/dark_logo@2x.png">
-    <img src="custom_components/simaway/brand/logo@2x.png" alt="HomeOn" height="128">
+    <source media="(prefers-color-scheme: dark)" srcset="custom_components/homeon/brand/dark_logo@2x.png">
+    <img src="custom_components/homeon/brand/logo@2x.png" alt="HomeOn" height="128">
   </picture>
 </p>
 
@@ -29,7 +29,7 @@ varient chaque jour** et des **volets qui suivent le lever / coucher du soleil**
 **HACS** : *HACS → Intégrations → ⋮ → Dépôts personnalisés*, ajoutez l'URL de ce
 dépôt (catégorie *Intégration*), installez **HomeOn**, puis redémarrez Home Assistant.
 
-**Manuelle** : copiez `custom_components/simaway` dans le dossier
+**Manuelle** : copiez `custom_components/homeon` dans le dossier
 `config/custom_components/` de Home Assistant, puis redémarrez.
 
 Ensuite : *Paramètres → Appareils et services → Ajouter une intégration → HomeOn*.
@@ -37,6 +37,30 @@ Ensuite : *Paramètres → Appareils et services → Ajouter une intégration �
 > Prérequis : vos appareils doivent déjà être pilotables dans Home Assistant, et
 > idéalement **affectés à une pièce** (zone). Les appareils sans pièce sont
 > traités comme faisant partie du séjour.
+
+### Migration depuis « SimAway » (nom technique `simaway`)
+
+L'intégration s'appelait auparavant **SimAway** (dossier `custom_components/simaway`). Le nom
+technique est désormais `homeon` : c'est une nouvelle intégration pour Home Assistant, mais votre
+configuration est reprise.
+
+1. Arrêtez une éventuelle simulation en cours.
+2. Installez HomeOn (dossier `custom_components/homeon`) et **supprimez le dossier
+   `custom_components/simaway`** (dans HACS : supprimez l'ancien dépôt/intégration), puis
+   redémarrez Home Assistant. Ne supprimez pas encore l'intégration dans *Appareils et services*.
+3. *Ajouter une intégration → HomeOn* : l'assistant propose **« Restaurer la configuration
+   sauvegardée »**. Il reprend la configuration de l'ancienne intégration, supprime son entrée et
+   ses entités, puis crée celles de HomeOn **avec les mêmes noms d'entités**.
+   À défaut d'ancienne entrée, le fichier `homeon_sauvegarde.json` est utilisé.
+4. Mettez à jour vos automatisations, scripts et tableaux de bord :
+
+| Avant | Après |
+|---|---|
+| `simaway.start`, `simaway.stop`, `simaway.test`, `simaway.preview`, `simaway.backup`, `simaway.restore` | `homeon.start`, `homeon.stop`, `homeon.test`, `homeon.preview`, `homeon.backup`, `homeon.restore` |
+| carte `type: custom:simaway-card` | `type: custom:homeon-card` |
+| événements `simaway_action`, `simaway_state_changed` | `homeon_action`, `homeon_state_changed` |
+
+Les entités (`switch.simulateur_de_presence_…`, `sensor.simulateur_de_presence_…`) gardent leurs noms.
 
 ## Configuration (assistant modifiable via « Configurer »)
 
@@ -193,7 +217,7 @@ Elle permet de démarrer / arrêter, de programmer le départ, de lancer un test
 l'**aperçu du planning des 48 h directement dans la carte** (🌳 = éclairage extérieur, 📺 / 🔊 = activité).
 
 ```yaml
-type: custom:simaway-card
+type: custom:homeon-card
 title: Simulateur de présence   # facultatif
 show_schedule: true             # facultatif
 show_test: true                 # facultatif
@@ -205,10 +229,10 @@ Une variante en cartes standard (sans carte personnalisée) est fournie dans
 
 ### Déclencher
 
-- **Manuellement** : interrupteur *Simulation de présence*, ou action `simaway.start`.
+- **Manuellement** : interrupteur *Simulation de présence*, ou action `homeon.start`.
 - **En anticipant** : entité *Démarrage programmé*, ou :
   ```yaml
-  action: simaway.start
+  action: homeon.start
   data:
     start_at: "AAAA-MM-JJ HH:MM:SS"   # ou : delay: 45  (minutes)
   ```
@@ -224,7 +248,7 @@ Une variante en cartes standard (sans carte personnalisée) est fournie dans
 Activez **Mode test (accéléré)** ou :
 
 ```yaml
-action: simaway.test
+action: homeon.test
 data:
   period: daytime     # evening | morning | daytime (créneaux d'activité) | full_day
   speed: 30           # ×30 : une heure simulée = 2 minutes
@@ -239,11 +263,11 @@ reprennent leur position de départ.
 
 ### Autres actions
 
-- `simaway.stop` (`restore: true/false`) : arrête et annule toute programmation.
-- `simaway.backup` / `simaway.restore` : voir [Sauvegarde et restauration](#sauvegarde-et-restauration-de-la-configuration).
-- `simaway.preview` (`hours`, `notify`) : renvoie le planning (utilisable comme *réponse* dans un script) et/ou l'affiche en notification.
+- `homeon.stop` (`restore: true/false`) : arrête et annule toute programmation.
+- `homeon.backup` / `homeon.restore` : voir [Sauvegarde et restauration](#sauvegarde-et-restauration-de-la-configuration).
+- `homeon.preview` (`hours`, `notify`) : renvoie le planning (utilisable comme *réponse* dans un script) et/ou l'affiche en notification.
 
-Si le mode discret est désactivé, chaque action exécutée émet aussi un événement `simaway_action`,
+Si le mode discret est désactivé, chaque action exécutée émet aussi un événement `homeon_action`,
 utilisable dans vos automatisations.
 
 ## Sauvegarde et restauration de la configuration
@@ -263,9 +287,9 @@ indique la date de la sauvegarde et les appareils qui n'existent plus dans Home 
 À tout moment :
 
 - *Configurer* → **Restaurer la sauvegarde** : revient à la configuration sauvegardée ;
-- `simaway.backup` (`file` facultatif) : enregistre une copie, par exemple
+- `homeon.backup` (`file` facultatif) : enregistre une copie, par exemple
   `homeon_avant_vacances.json`, toujours dans le dossier de configuration ;
-- `simaway.restore` (`file` facultatif) : recharge une sauvegarde (par défaut
+- `homeon.restore` (`file` facultatif) : recharge une sauvegarde (par défaut
   `homeon_sauvegarde.json`) et renvoie la liste des appareils introuvables.
 
 Pour transférer la configuration vers une autre installation, copiez le fichier dans son dossier
@@ -309,7 +333,7 @@ Ne le publiez pas avec vos fichiers de configuration (ajoutez `homeon_sauvegarde
 ## Logo
 
 Le logo est fourni par l'intégration elle-même, dans le dossier
-[`custom_components/simaway/brand/`](custom_components/simaway/brand/). Depuis **Home Assistant
+[`custom_components/homeon/brand/`](custom_components/homeon/brand/). Depuis **Home Assistant
 2026.3**, ce dossier est lu directement : l'icône et le logo s'affichent dans *Paramètres →
 Appareils et services* sans passer par le dépôt `home-assistant/brands` (redémarrez Home Assistant
 et videz le cache du navigateur après l'installation ou une mise à jour).
@@ -326,4 +350,4 @@ pytest
 
 `planner.py` (génération du planning) est indépendant de Home Assistant ;
 `engine.py` gère l'exécution (minuteries, rattrapage, test accéléré, présence, sauvegarde) ;
-`frontend/simaway-card.js` est la carte du tableau de bord (JavaScript sans dépendance).
+`frontend/homeon-card.js` est la carte du tableau de bord (JavaScript sans dépendance).
