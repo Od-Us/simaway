@@ -8,6 +8,7 @@ import voluptuous as vol
 
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.core import callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import selector
 
 from .const import (
@@ -54,6 +55,7 @@ from .const import (
     PERIODS,
     VIGILANCE_LEVELS,
 )
+from .backup import async_read_backup, summary
 from .engine import area_name
 from .planner import DAYTIME_LEVELS, CONSTRAINT_CUSTOM, CONSTRAINT_NONE, CONSTRAINTS, ROLES, guess_role
 
@@ -322,6 +324,21 @@ class _SimawaySteps:
         )
         return self.async_show_form(step_id="behavior", data_schema=schema)
 
+    async def async_step_restore(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Restaure la configuration depuis /config/homeon_sauvegarde.json."""
+        try:
+            backup = await async_read_backup(self.hass)
+        except HomeAssistantError:
+            return self.async_abort(reason="invalid_backup")
+        if backup is None:
+            return self.async_abort(reason="no_backup")
+        if user_input is not None:
+            self._data = dict(backup["options"])
+            return self._finish()
+        return self.async_show_form(
+            step_id="restore", data_schema=vol.Schema({}), description_placeholders=summary(self.hass, backup)
+        )
+
     def _finish(self) -> ConfigFlowResult:
         raise NotImplementedError
 
@@ -335,6 +352,13 @@ class SimawayConfigFlow(_SimawaySteps, ConfigFlow, domain=DOMAIN):
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if self._async_current_entries():
             return self.async_abort(reason="single_instance_allowed")
+        try:
+            has_backup = await async_read_backup(self.hass) is not None
+        except HomeAssistantError:
+            has_backup = False
+        if has_backup:
+            # Réinstallation : proposer de reprendre la configuration sauvegardée.
+            return self.async_show_menu(step_id="user", menu_options=["restore", "devices"])
         return await self.async_step_devices(user_input)
 
     def _finish(self) -> ConfigFlowResult:
@@ -349,7 +373,7 @@ class SimawayConfigFlow(_SimawaySteps, ConfigFlow, domain=DOMAIN):
 class SimawayOptionsFlow(_SimawaySteps, OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         self._data = dict(self.config_entry.options)
-        return await self.async_step_devices()
+        return self.async_show_menu(step_id="init", menu_options=["devices", "restore"])
 
     def _finish(self) -> ConfigFlowResult:
         return self.async_create_entry(data=self._data)

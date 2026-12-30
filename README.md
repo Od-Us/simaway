@@ -22,6 +22,7 @@ varient chaque jour** et des **volets qui suivent le lever / coucher du soleil**
 - ✅ **Confidentialité** : planning absent de l'historique, mode discret, tirage renouvelé à chaque départ
 - ✅ Compatible avec les **commandes à bascule** (même signal pour marche et arrêt) : jamais d'arrêt envoyé à un appareil que la simulation n'a pas allumé
 - ✅ Aperçu du planning sur 48 h, reprise après redémarrage, remise en état à l'arrêt
+- ✅ **Sauvegarde automatique de la configuration**, restaurable après une réinstallation
 
 ## Installation
 
@@ -239,10 +240,37 @@ reprennent leur position de départ.
 ### Autres actions
 
 - `simaway.stop` (`restore: true/false`) : arrête et annule toute programmation.
+- `simaway.backup` / `simaway.restore` : voir [Sauvegarde et restauration](#sauvegarde-et-restauration-de-la-configuration).
 - `simaway.preview` (`hours`, `notify`) : renvoie le planning (utilisable comme *réponse* dans un script) et/ou l'affiche en notification.
 
 Si le mode discret est désactivé, chaque action exécutée émet aussi un événement `simaway_action`,
 utilisable dans vos automatisations.
+
+## Sauvegarde et restauration de la configuration
+
+La configuration (appareils, pièces, habitudes, créneaux, plages de fonctionnement…) est
+**sauvegardée automatiquement** à chaque démarrage et à chaque modification dans le fichier
+`homeon_sauvegarde.json` du dossier de configuration de Home Assistant (à côté de
+`configuration.yaml`). Ce fichier est en dehors du dossier de l'intégration : il **survit à une
+désinstallation ou une réinstallation**, et il est inclus dans les sauvegardes de Home Assistant.
+La version précédente est gardée dans `homeon_sauvegarde.precedente.json`.
+
+**Après une réinstallation**, en ajoutant l'intégration, l'assistant détecte la sauvegarde et
+propose **« Restaurer la configuration sauvegardée »** ou **« Nouvelle configuration »**. Il
+indique la date de la sauvegarde et les appareils qui n'existent plus dans Home Assistant
+(renommés ou supprimés), à corriger ensuite via *Configurer*.
+
+À tout moment :
+
+- *Configurer* → **Restaurer la sauvegarde** : revient à la configuration sauvegardée ;
+- `simaway.backup` (`file` facultatif) : enregistre une copie, par exemple
+  `homeon_avant_vacances.json`, toujours dans le dossier de configuration ;
+- `simaway.restore` (`file` facultatif) : recharge une sauvegarde (par défaut
+  `homeon_sauvegarde.json`) et renvoie la liste des appareils introuvables.
+
+Pour transférer la configuration vers une autre installation, copiez le fichier dans son dossier
+de configuration avant d'ajouter l'intégration. Seuls les réglages sont sauvegardés, pas l'état
+d'une simulation en cours.
 
 ## Confidentialité
 
@@ -272,6 +300,11 @@ recorder:
 ```
 
 L'état des appareils pilotés (lumières, volets…) reste enregistré comme d'habitude.
+
+Le fichier de sauvegarde contient vos habitudes simulées (heures de lever, de coucher, créneaux) :
+il reste local, dans le dossier de configuration, accessible seulement aux administrateurs.
+Ne le publiez pas avec vos fichiers de configuration (ajoutez `homeon_sauvegarde*.json` à votre
+`.gitignore` si vous versionnez votre configuration).
 
 ## Logo
 

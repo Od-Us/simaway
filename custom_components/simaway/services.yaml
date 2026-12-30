@@ -51,3 +51,15 @@ preview:
       default: true
       selector:
         boolean:
+backup:
+  fields:
+    file:
+      example: "homeon_sauvegarde.json"
+      selector:
+        text:
+restore:
+  fields:
+    file:
+      example: "homeon_sauvegarde.json"
+      selector:
+        text:

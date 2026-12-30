@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
+import logging
 from pathlib import Path
 
 import voluptuous as vol
@@ -25,9 +26,12 @@ from .const import (
     SERVICE_STOP,
     SERVICE_TEST,
 )
+from .backup import async_read_backup, async_write_backup, missing_entities
 from .engine import SimawayEngine
 
 type SimawayConfigEntry = ConfigEntry[SimawayEngine]
+
+_LOGGER = logging.getLogger(__name__)
 
 CARD_URL = f"/{DOMAIN}/simaway-card.js"
 
@@ -47,6 +51,7 @@ TEST_SCHEMA = vol.Schema(
         vol.Optional("dry_run"): cv.boolean,
     }
 )
+BACKUP_SCHEMA = vol.Schema({vol.Optional("file"): vol.All(cv.string, vol.Match(r"^[\w.-]+\.json$"))})
 PREVIEW_SCHEMA = vol.Schema(
     {
         vol.Optional("hours", default=48): vol.All(vol.Coerce(int), vol.Range(min=1, max=72)),
@@ -107,7 +112,28 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             )
         return {"actions": [engine.action_info(a) for a in actions]}
 
+    async def backup(call: ServiceCall) -> ServiceResponse:
+        entry = _engine(hass).entry
+        integration = await async_get_integration(hass, DOMAIN)
+        path = await async_write_backup(hass, entry.options, integration.version, call.data.get("file"))
+        return {"file": str(path)}
+
+    async def restore(call: ServiceCall) -> ServiceResponse:
+        entry = _engine(hass).entry
+        data = await async_read_backup(hass, call.data.get("file"))
+        if data is None:
+            raise HomeAssistantError("Aucune sauvegarde trouvée dans le dossier de configuration")
+        missing = missing_entities(hass, data["options"])
+        hass.config_entries.async_update_entry(entry, options=data["options"])
+        return {"created": data.get("created"), "missing_entities": missing}
+
     hass.services.async_register(DOMAIN, SERVICE_START, start, START_SCHEMA)
+    hass.services.async_register(
+        DOMAIN, "backup", backup, BACKUP_SCHEMA, supports_response=SupportsResponse.OPTIONAL
+    )
+    hass.services.async_register(
+        DOMAIN, "restore", restore, BACKUP_SCHEMA, supports_response=SupportsResponse.OPTIONAL
+    )
     hass.services.async_register(DOMAIN, SERVICE_STOP, stop, STOP_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_TEST, test, TEST_SCHEMA)
     hass.services.async_register(
@@ -122,6 +148,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: SimawayConfigEntry) -> b
     await engine.async_setup()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
+    # Sauvegarde automatique : conserve la configuration en cas de réinstallation.
+    try:
+        integration = await async_get_integration(hass, DOMAIN)
+        await async_write_backup(hass, entry.options, integration.version)
+    except HomeAssistantError as err:
+        _LOGGER.warning("%s", err)
     return True
 
 

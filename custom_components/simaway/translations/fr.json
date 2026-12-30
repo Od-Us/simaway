@@ -1,7 +1,9 @@
 {
   "config": {
     "abort": {
-      "single_instance_allowed": "Le simulateur de présence est déjà configuré. Utilisez « Configurer » pour le modifier."
+      "single_instance_allowed": "Le simulateur de présence est déjà configuré. Utilisez « Configurer » pour le modifier.",
+      "no_backup": "Aucune sauvegarde trouvée (fichier `homeon_sauvegarde.json` dans le dossier de configuration).",
+      "invalid_backup": "Le fichier `homeon_sauvegarde.json` est illisible ou n'est pas une sauvegarde HomeOn."
     },
     "error": {
       "no_devices": "Sélectionnez au moins un appareil.",
@@ -93,6 +95,18 @@
           "test_dry_run": "Mode test « à blanc » (journal uniquement, aucun appareil piloté)",
           "discreet": "Mode discret : ne rien écrire dans le journal ni dans l'historique des événements (sauf en test)"
         }
+      },
+      "user": {
+        "title": "Sauvegarde trouvée",
+        "description": "Une sauvegarde de la configuration de HomeOn a été trouvée dans le dossier de configuration de Home Assistant.",
+        "menu_options": {
+          "restore": "Restaurer la configuration sauvegardée",
+          "devices": "Nouvelle configuration"
+        }
+      },
+      "restore": {
+        "title": "Restaurer la sauvegarde",
+        "description": "Sauvegarde du {created} (fichier `homeon_sauvegarde.json` du dossier de configuration) : {devices} appareil(s), {constraints} plage(s) de fonctionnement.\n\nAppareils introuvables dans Home Assistant : {missing}.\n\nValidez pour remplacer la configuration par celle de la sauvegarde."
       }
     }
   },
@@ -187,7 +201,22 @@
           "test_dry_run": "Mode test « à blanc » (journal uniquement, aucun appareil piloté)",
           "discreet": "Mode discret : ne rien écrire dans le journal ni dans l'historique des événements (sauf en test)"
         }
+      },
+      "init": {
+        "title": "Simulateur de présence",
+        "menu_options": {
+          "devices": "Modifier les réglages",
+          "restore": "Restaurer la sauvegarde"
+        }
+      },
+      "restore": {
+        "title": "Restaurer la sauvegarde",
+        "description": "Sauvegarde du {created} (fichier `homeon_sauvegarde.json` du dossier de configuration) : {devices} appareil(s), {constraints} plage(s) de fonctionnement.\n\nAppareils introuvables dans Home Assistant : {missing}.\n\nValidez pour remplacer la configuration par celle de la sauvegarde."
       }
+    },
+    "abort": {
+      "no_backup": "Aucune sauvegarde trouvée (fichier `homeon_sauvegarde.json` dans le dossier de configuration).",
+      "invalid_backup": "Le fichier `homeon_sauvegarde.json` est illisible ou n'est pas une sauvegarde HomeOn."
     }
   },
   "selector": {
@@ -323,6 +352,26 @@
         "notify": {
           "name": "Notification",
           "description": "Afficher le planning dans une notification."
+        }
+      }
+    },
+    "backup": {
+      "name": "Sauvegarder la configuration",
+      "description": "Enregistre la configuration dans le dossier de configuration de Home Assistant (faite aussi automatiquement à chaque modification).",
+      "fields": {
+        "file": {
+          "name": "Fichier",
+          "description": "Nom du fichier dans le dossier de configuration (par défaut homeon_sauvegarde.json)."
+        }
+      }
+    },
+    "restore": {
+      "name": "Restaurer la configuration",
+      "description": "Remplace la configuration par celle d'une sauvegarde du dossier de configuration.",
+      "fields": {
+        "file": {
+          "name": "Fichier",
+          "description": "Nom du fichier dans le dossier de configuration (par défaut homeon_sauvegarde.json)."
         }
       }
     }

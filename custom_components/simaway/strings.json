@@ -1,7 +1,9 @@
 {
   "config": {
     "abort": {
-      "single_instance_allowed": "The presence simulator is already configured. Use \"Configure\" to change it."
+      "single_instance_allowed": "The presence simulator is already configured. Use \"Configure\" to change it.",
+      "no_backup": "No backup found (file `homeon_sauvegarde.json` in the configuration folder).",
+      "invalid_backup": "The file `homeon_sauvegarde.json` is unreadable or is not a HomeOn backup."
     },
     "error": {
       "no_devices": "Select at least one device.",
@@ -93,6 +95,18 @@
           "test_dry_run": "Dry-run test (logbook only, no device is controlled)",
           "discreet": "Discreet mode: write nothing to the logbook or the event history (except in test mode)"
         }
+      },
+      "user": {
+        "title": "Backup found",
+        "description": "A HomeOn configuration backup was found in the Home Assistant configuration folder.",
+        "menu_options": {
+          "restore": "Restore the saved configuration",
+          "devices": "New configuration"
+        }
+      },
+      "restore": {
+        "title": "Restore the backup",
+        "description": "Backup from {created} (file `homeon_sauvegarde.json` in the configuration folder): {devices} device(s), {constraints} operating window(s).\n\nDevices not found in Home Assistant: {missing}.\n\nSubmit to replace the configuration with the backup."
       }
     }
   },
@@ -187,7 +201,22 @@
           "test_dry_run": "Dry-run test (logbook only, no device is controlled)",
           "discreet": "Discreet mode: write nothing to the logbook or the event history (except in test mode)"
         }
+      },
+      "init": {
+        "title": "Presence simulator",
+        "menu_options": {
+          "devices": "Change settings",
+          "restore": "Restore the backup"
+        }
+      },
+      "restore": {
+        "title": "Restore the backup",
+        "description": "Backup from {created} (file `homeon_sauvegarde.json` in the configuration folder): {devices} device(s), {constraints} operating window(s).\n\nDevices not found in Home Assistant: {missing}.\n\nSubmit to replace the configuration with the backup."
       }
+    },
+    "abort": {
+      "no_backup": "No backup found (file `homeon_sauvegarde.json` in the configuration folder).",
+      "invalid_backup": "The file `homeon_sauvegarde.json` is unreadable or is not a HomeOn backup."
     }
   },
   "selector": {
@@ -323,6 +352,26 @@
         "notify": {
           "name": "Notify",
           "description": "Show the schedule in a notification."
+        }
+      }
+    },
+    "backup": {
+      "name": "Back up configuration",
+      "description": "Save the configuration to the Home Assistant configuration folder (also done automatically on every change).",
+      "fields": {
+        "file": {
+          "name": "File",
+          "description": "File name in the configuration folder (default homeon_sauvegarde.json)."
+        }
+      }
+    },
+    "restore": {
+      "name": "Restore configuration",
+      "description": "Replace the configuration with a backup from the configuration folder.",
+      "fields": {
+        "file": {
+          "name": "File",
+          "description": "File name in the configuration folder (default homeon_sauvegarde.json)."
         }
       }
     }

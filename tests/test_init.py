@@ -1,9 +1,11 @@
 """Tests d'intégration dans un Home Assistant de test."""
 
 from datetime import timedelta
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+import voluptuous as vol
 from freezegun.api import FrozenDateTimeFactory
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
@@ -34,6 +36,13 @@ OPTIONS = {
 
 @pytest.fixture(autouse=True)
 def auto_enable_custom_integrations(enable_custom_integrations):
+    yield
+
+
+@pytest.fixture(autouse=True)
+def isolated_config_dir(hass: HomeAssistant, tmp_path):
+    """Chaque test a son propre dossier de configuration (fichiers de sauvegarde)."""
+    hass.config.config_dir = str(tmp_path)
     yield
 
 
@@ -211,6 +220,8 @@ async def test_datetime_entity_schedules(hass: HomeAssistant, setup):
 async def test_options_flow(hass: HomeAssistant, setup):
     entry, _ = setup
     result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["type"] == "menu"
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "devices"})
     assert result["step_id"] == "devices"
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"lights": ["light.salon"], "covers": [], "switches": []})
     assert result["step_id"] == "rooms"
@@ -487,6 +498,8 @@ async def test_vigilance_end_reopens_covers(hass: HomeAssistant, setup, freezer:
 async def test_options_flow_vigilance_and_discreet(hass: HomeAssistant, setup):
     entry, _ = setup
     result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["type"] == "menu"
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "devices"})
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"lights": [], "covers": ["cover.salon"], "switches": []})
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"Salon": "living"})
     result = await hass.config_entries.options.async_configure(result["flow_id"], {})  # contraintes
@@ -585,3 +598,71 @@ async def test_test_mode_balanced_commands(hass: HomeAssistant, setup, freezer: 
         ons = [c for c in calls[("light", "turn_on")] if c.data["entity_id"] == entity]
         offs = [c for c in calls[("light", "turn_off")] if c.data["entity_id"] == entity]
         assert len(offs) <= len(ons), entity  # jamais plus d'arrêts que de marches
+
+
+# ------------------------------------------------- sauvegarde / restauration
+async def test_backup_written_on_setup_and_change(hass: HomeAssistant, setup):
+    import json
+
+    entry, _ = setup
+    path = Path(hass.config.path("homeon_sauvegarde.json"))
+    data = json.loads(path.read_text())
+    assert data["format"] == "homeon-configuration"
+    assert data["options"]["lights"] == entry.options["lights"]
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "jitter": 7})
+    await hass.async_block_till_done()
+    assert json.loads(path.read_text())["options"]["jitter"] == 7
+    previous = json.loads(Path(hass.config.path("homeon_sauvegarde.precedente.json")).read_text())
+    assert previous["options"].get("jitter") != 7
+
+
+async def test_config_flow_restores_backup(hass: HomeAssistant, setup):
+    entry, _ = setup
+    saved = dict(entry.options)
+    assert await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    assert result["type"] == "menu" and result["menu_options"] == ["restore", "devices"]
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "restore"})
+    assert result["step_id"] == "restore"
+    assert result["description_placeholders"]["missing"] == "aucun"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["type"] == "create_entry"
+    assert result["options"]["lights"] == saved["lights"]
+    assert result["options"]["rooms"] == saved["rooms"]
+
+
+async def test_config_flow_without_backup_goes_to_devices(hass: HomeAssistant):
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    assert result["step_id"] == "devices"
+    Path(hass.config.path("homeon_sauvegarde.json")).write_text("pas du json")
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    assert result["step_id"] == "devices"
+
+
+async def test_restore_service_and_options_menu(hass: HomeAssistant, setup):
+    import json
+
+    entry, _ = setup
+    path = Path(hass.config.path("autre.json"))
+    path.write_text(json.dumps({
+        "format": "homeon-configuration", "version": 1,
+        "options": {**entry.options, "lights": ["light.salon", "light.disparue"], "inconnu": 1},
+    }))
+    response = await hass.services.async_call(
+        DOMAIN, "restore", {"file": "autre.json"}, blocking=True, return_response=True
+    )
+    await hass.async_block_till_done()
+    assert response["missing_entities"] == ["light.disparue"]
+    assert entry.options["lights"] == ["light.salon", "light.disparue"]
+    assert "inconnu" not in entry.options
+    # Le service de sauvegarde écrit dans le dossier de configuration seulement
+    response = await hass.services.async_call(DOMAIN, "backup", {"file": "copie.json"}, blocking=True, return_response=True)
+    assert json.loads(Path(response["file"]).read_text())["options"]["lights"][1] == "light.disparue"
+    with pytest.raises(vol.Invalid):
+        await hass.services.async_call(DOMAIN, "backup", {"file": "../x.json"}, blocking=True, return_response=True)
+    # Options : menu → restaurer depuis la sauvegarde par défaut
+    Path(hass.config.path("homeon_sauvegarde.json")).write_text("{}")
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "restore"})
+    assert result["type"] == "abort" and result["reason"] == "invalid_backup"
