@@ -1,7 +1,7 @@
 /*
- * Carte « Simulateur de présence » (SimAway).
+ * Carte « Simulateur de présence » (HomeOn).
  * Chargée automatiquement par l'intégration : elle apparaît dans
- * « Ajouter une carte » du tableau de bord (rechercher « SimAway »).
+ * « Ajouter une carte » du tableau de bord (rechercher « HomeOn »).
  *
  *   type: custom:simaway-card
  *   title: Simulateur de présence   # facultatif
@@ -233,7 +233,7 @@ class SimawayCard extends HTMLElement {
     const statusState = this._state("status");
     if (!statusState) {
       this.shadowRoot.innerHTML = `<ha-card header="${esc(this._config.title || "Simulateur de présence")}">
-        <div class="card-content">L'intégration SimAway n'est pas configurée (ou ses entités sont introuvables).</div></ha-card>`;
+        <div class="card-content">L'intégration HomeOn n'est pas configurée (ou ses entités sont introuvables).</div></ha-card>`;
       return;
     }
     const status = statusState.state;
@@ -398,7 +398,7 @@ if (!customElements.get("simaway-card")) {
   window.customCards = window.customCards || [];
   window.customCards.push({
     type: "simaway-card",
-    name: "SimAway – Simulateur de présence",
+    name: "HomeOn – Simulateur de présence",
     description: "Démarrer, programmer, tester la simulation de présence et voir le planning.",
     preview: true,
     documentationURL: "https://github.com/od-us/simaway",

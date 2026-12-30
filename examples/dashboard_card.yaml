@@ -1,4 +1,4 @@
-# Variante SANS la carte personnalisée « SimAway » (qui, elle, s'ajoute directement depuis
+# Variante SANS la carte personnalisée « HomeOn » (qui, elle, s'ajoute directement depuis
 # « Ajouter une carte »). À coller via : Modifier le tableau de bord > Ajouter une carte > Manuel.
 # Adaptez les entity_id si votre installation est en anglais (ex. switch.simulateur_de_presence_presence_simulation).
 type: vertical-stack

@@ -1,11 +1,11 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="custom_components/simaway/brand/dark_logo@2x.png">
-    <img src="custom_components/simaway/brand/logo@2x.png" alt="SimAway" height="128">
+    <img src="custom_components/simaway/brand/logo@2x.png" alt="HomeOn" height="128">
   </picture>
 </p>
 
-# SimAway – Simulateur de présence pour Home Assistant
+# HomeOn – Simulateur de présence pour Home Assistant
 
 Intégration personnalisée qui fait « vivre » la maison quand elle est vide :
 lumières, volets et prises sont pilotés **pièce par pièce**, selon des
@@ -26,12 +26,12 @@ varient chaque jour** et des **volets qui suivent le lever / coucher du soleil**
 ## Installation
 
 **HACS** : *HACS → Intégrations → ⋮ → Dépôts personnalisés*, ajoutez l'URL de ce
-dépôt (catégorie *Intégration*), installez **SimAway**, puis redémarrez Home Assistant.
+dépôt (catégorie *Intégration*), installez **HomeOn**, puis redémarrez Home Assistant.
 
 **Manuelle** : copiez `custom_components/simaway` dans le dossier
 `config/custom_components/` de Home Assistant, puis redémarrez.
 
-Ensuite : *Paramètres → Appareils et services → Ajouter une intégration → SimAway*.
+Ensuite : *Paramètres → Appareils et services → Ajouter une intégration → HomeOn*.
 
 > Prérequis : vos appareils doivent déjà être pilotables dans Home Assistant, et
 > idéalement **affectés à une pièce** (zone). Les appareils sans pièce sont
@@ -52,7 +52,7 @@ Ensuite : *Paramètres → Appareils et services → Ajouter une intégration �
 
 ## Comment la simulation est construite
 
-Chaque jour, SimAway simule le **parcours d'occupants** dans la maison :
+Chaque jour, HomeOn simule le **parcours d'occupants** dans la maison :
 
 | Moment | Pièces occupées |
 |---|---|
@@ -131,7 +131,7 @@ Si l'entité devient indisponible, la dernière situation connue est conservée.
 
 Certains appareils sont pilotés par une commande **à bascule** : le même signal sert à allumer et
 à éteindre (télécommande infrarouge ou radio, bouton unique…). Envoyer « éteindre » à un appareil
-déjà éteint l'allumerait. SimAway applique donc une règle stricte à tous les appareils marche/arrêt
+déjà éteint l'allumerait. HomeOn applique donc une règle stricte à tous les appareils marche/arrêt
 (lumières, prises, éclairage extérieur, appareils de journée) :
 
 - **au départ de la simulation (ou d'un test), ils sont supposés éteints**, quel que soit l'état
@@ -183,8 +183,8 @@ Le planning est **déterministe pour une journée donnée** : l'aperçu correspo
 
 ### Carte du tableau de bord
 
-L'intégration installe automatiquement une carte **SimAway – Simulateur de présence** :
-*Modifier le tableau de bord → Ajouter une carte*, puis cherchez **SimAway**
+L'intégration installe automatiquement une carte **HomeOn – Simulateur de présence** :
+*Modifier le tableau de bord → Ajouter une carte*, puis cherchez **HomeOn**
 (après l'installation ou une mise à jour, rechargez la page du navigateur, voire videz son cache).
 
 Elle permet de démarrer / arrêter, de programmer le départ, de lancer un test
@@ -246,7 +246,7 @@ utilisable dans vos automatisations.
 
 ## Confidentialité
 
-Un planning de présence simulée révèle quand la maison est vide. SimAway limite ce qui est conservé :
+Un planning de présence simulée révèle quand la maison est vide. HomeOn limite ce qui est conservé :
 
 - **Planning hors historique** : les prochaines actions, l'heure de départ programmée et la
   description de la prochaine action sont visibles en direct mais **exclues de l'historique**

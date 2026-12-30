@@ -1,4 +1,4 @@
-"""Simulateur de présence (SimAway) pour Home Assistant."""
+"""Simulateur de présence (HomeOn) pour Home Assistant."""
 
 from __future__ import annotations
 

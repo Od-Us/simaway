@@ -55,7 +55,7 @@ async def setup(hass: HomeAssistant):
         (d, s): async_mock_service(hass, d, s)
         for d, s in (("light", "turn_on"), ("light", "turn_off"), ("cover", "open_cover"), ("cover", "close_cover"))
     }
-    entry = MockConfigEntry(domain=DOMAIN, options=OPTIONS, title="SimAway")
+    entry = MockConfigEntry(domain=DOMAIN, options=OPTIONS, title="HomeOn")
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()

@@ -1,6 +1,6 @@
 {
   "domain": "simaway",
-  "name": "SimAway \u2013 Simulateur de pr\u00e9sence",
+  "name": "HomeOn \u2013 Simulateur de pr\u00e9sence",
   "codeowners": [],
   "config_flow": true,
   "dependencies": [],
@@ -17,5 +17,5 @@
   "issue_tracker": "https://github.com/od-us/simaway/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "0.7.1"
+  "version": "0.8.0"
 }

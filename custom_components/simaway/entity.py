@@ -1,4 +1,4 @@
-"""Base commune des entités SimAway."""
+"""Base commune des entités HomeOn."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ class SimawayEntity(Entity):
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, engine.entry.entry_id)},
             name=NAME,
-            manufacturer="SimAway",
+            manufacturer="HomeOn",
             entry_type=DeviceEntryType.SERVICE,
         )
 
