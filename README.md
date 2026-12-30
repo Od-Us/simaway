@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="brand/dark_logo@2x.png">
-    <img src="brand/logo@2x.png" alt="SimAway" height="128">
+    <source media="(prefers-color-scheme: dark)" srcset="custom_components/simaway/brand/dark_logo@2x.png">
+    <img src="custom_components/simaway/brand/logo@2x.png" alt="SimAway" height="128">
   </picture>
 </p>
 
@@ -275,12 +275,14 @@ L'état des appareils pilotés (lumières, volets…) reste enregistré comme d'
 
 ## Logo
 
-Les images du dossier [`brand/`](brand/) suivent le format du dépôt officiel
-[`home-assistant/brands`](https://github.com/home-assistant/brands), d'où Home Assistant et HACS
-tirent les logos des intégrations : `icon.png` (256×256), `icon@2x.png` (512×512), `logo.png`,
-`logo@2x.png` et leurs variantes `dark_` pour le thème sombre. Pour que le logo s'affiche dans
-Home Assistant, ces fichiers doivent être proposés dans ce dépôt, sous
-`custom_integrations/simaway/`. `brand/icon.svg` est la source vectorielle de l'icône.
+Le logo est fourni par l'intégration elle-même, dans le dossier
+[`custom_components/simaway/brand/`](custom_components/simaway/brand/). Depuis **Home Assistant
+2026.3**, ce dossier est lu directement : l'icône et le logo s'affichent dans *Paramètres →
+Appareils et services* sans passer par le dépôt `home-assistant/brands` (redémarrez Home Assistant
+et videz le cache du navigateur après l'installation ou une mise à jour).
+
+Fichiers : `icon.png` (256×256), `icon@2x.png` (512×512), `logo.png`, `logo@2x.png` et
+`dark_logo.png`, `dark_logo@2x.png` pour le thème sombre ; `icon.svg` est la source vectorielle.
 
 ## Développement
 
